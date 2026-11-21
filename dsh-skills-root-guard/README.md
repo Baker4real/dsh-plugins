@@ -13,4 +13,4 @@
 
 源码检查：`npm test` 使用 Node 内置测试运行器，覆盖 ASAR 绝对/相对路径、普通目录放行、既有 skills 写入护栏与下游拒绝保留。
 
-行为验收：对 skills 根下现有文件发起 `write`，应返回指向 `install-skill-guarded.cmd` 的拒绝理由；对 `resources/app.asar/dsh` 发起 `grep`，应返回 `SourceNav` 指引；对普通证据目录的写入和普通源码目录的搜索不受影响。
+行为验收：对 skills 根下现有文件发起 `write`，应返回指向 `install-skill-guarded.ps1` 的拒绝理由；对 `resources/app.asar/dsh` 发起 `grep`，应返回 `SourceNav` 指引；对普通证据目录的写入和普通源码目录的搜索不受影响。

@@ -18,7 +18,7 @@ function absolutePath(filePath, cwd) {
 
 
 const SKILLS_ROOT = 'D:\\agents\\skills-manager\\skills';
-const GUARDED_ENTRY = 'D:\\Codex\\.codex\\scripts\\install-skill-guarded.cmd';
+const GUARDED_ENTRY = 'D:\\Codex\\.codex\\scripts\\install-skill-guarded.ps1';
 
 async function canonicalPath(filePath, cwd) {
   const absolute = absolutePath(filePath, cwd);

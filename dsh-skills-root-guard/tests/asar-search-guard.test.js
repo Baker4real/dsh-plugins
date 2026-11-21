@@ -62,7 +62,7 @@ test('allows native search in ordinary source directories', async () => {
   assert.equal(decision.kind, 'allow');
 });
 
-test('keeps the existing skills-root write guard active', async () => {
+test('denies direct skills-root writes and points to the PowerShell guarded entry', async () => {
   const handler = preExecuteHandler();
   const decision = await handler({
     name: 'write',
@@ -73,7 +73,8 @@ test('keeps the existing skills-root write guard active', async () => {
   }, async () => ({ kind: 'allow' }));
 
   assert.equal(decision.kind, 'deny');
-  assert.match(decision.reason, /install-skill-guarded\.cmd/);
+  assert.match(decision.reason, /D:\\Codex\\\.codex\\scripts\\install-skill-guarded\.ps1/);
+  assert.doesNotMatch(decision.reason, /install-skill-guarded\.cmd/);
 });
 
 test('does not replace a downstream denial', async () => {
