@@ -28,6 +28,37 @@ jobs:
         working-directory: dsh-failure-status-dot
         run: node scripts/check.mjs
 
+  devtools-tests:
+    # source-nav.test.js and slot-navigation.test.js use Windows D:/ fixture roots.
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test devtools unit suite
+        working-directory: dsh-progress-guard/devtools
+        run: node --test tests/*.test.js
+
+  agent-reliability-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dsh-compaction-256k/agent-reliability
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+
   subagent-checks:
     runs-on: ubuntu-latest
     defaults:
