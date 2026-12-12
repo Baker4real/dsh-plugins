@@ -30,6 +30,8 @@ D:/agents/projects/统一环境/docs/automation/daily-update-prompt.md
 
 Windows 上，包含 `gh` 与 `--json`、Python（`python`、`python3`、`py`）与独立 `-c`，或 `gh api` 与管道符的调用，会触发 `D:/Codex/.codex/scripts/Invoke-CheckedPowerShell.ps1 -CheckOnly` 的 AST 参数预检。未命中这些标记时不读检查器、不启动预检进程。预检只解析命令，不执行其中的代码。通过后仍将原参数对象交回原工具，工作目录、沙箱、后台、超时和展示保持原有语义。取消时不执行原命令；检查器缺失、超时或不可用时明确失败。错误信息不回显原命令或子进程 argv。
 
+`bare-comma-array` 与 `comments-json-mutually-exclusive` 两种拒绝会另起一行附带修法提示，分别对应未加引号的字段逗号列表及 `gh issue view --comments --json` 互斥参数。`single-quoted-backslash-quote`、`multiline-inline-python` 和 `unguarded-pipe-write` 也附带对应修法，其他诊断原样转述。当前确定性检查覆盖直接 `gh` 调用、分离的 `--json` 参数和已验证的静态语法；带双引号的 executable、`--json=` 及嵌套脚本文本继续由原执行入口处理，不宣称完成通用命令分析。
+
 同一 Agent 的 `pwsh` 包装实例只缓存真实 `-CheckOnly` 的成功解析，最多 32 条，每条自成功起 10 秒有效，命中不续期。缓存只保留命令和检查器内容的 SHA-256 摘要及过期时间，不存命令原文。每次复用前重新读取检查器，内容变化或无法读取时清空缓存并重新预检。拒绝、不可用和取消不写缓存；并发中的预检不合并。缓存不替代宿主审批，也不复用原工具的执行结果。
 
 ## 本地检查

@@ -49,11 +49,20 @@ export function hasUnsafeCheckedPowerShellCommand(command) {
   return false;
 }
 
-const PYTHON_AND_PIPE_FIXES = {
+// Fixes only for reasons whose remedy is fixed by the checker's own rule; other reasons pass through unchanged.
+const PREFLIGHT_FIXES = {
+  'bare-comma-array': "修法：给 --json 的字段列表加单引号，例如 --json 'number,title,state'；不加引号时 PowerShell 会把逗号列表拆成多个参数。",
+  'comments-json-mutually-exclusive': "修法：gh issue view 不能同时用 --comments 和 --json；去掉 --comments，改在字段列表里取 comments，例如 --json 'body,comments'。",
   'single-quoted-backslash-quote': "修法：PowerShell 单引号串不转义 \\\"；改用 @' ... '@ | python - 或写入 .py 文件后执行。",
   'multiline-inline-python': "修法：多行 Python 不要塞进 python -c 引号串；改用 PowerShell here-string（@' ... '@ | python -）或写入 .py 文件。",
   'unguarded-pipe-write': "修法：gh api 失败时管道右侧的 python 仍会写出空文件；改用 gh api -H 'Accept: application/vnd.github.raw' ... > file 或先检查 $LASTEXITCODE 再落盘。",
 };
+
+export function formatPreflightRejection(diagnostic) {
+  const reason = /\breason=([\w-]+)/u.exec(diagnostic)?.[1];
+  const fix = reason && Object.hasOwn(PREFLIGHT_FIXES, reason) ? PREFLIGHT_FIXES[reason] : undefined;
+  return `PowerShell 参数预检拒绝了命令：${diagnostic}${fix ? `\n${fix}` : ''}`;
+}
 
 function needsNativePreflight(command) {
   if (typeof command !== 'string') return false;
@@ -61,12 +70,6 @@ function needsNativePreflight(command) {
   if (/\b(?:python3?|py)(?:\.exe)?\b/iu.test(command) && /(?:^|\s)-c(?:\s|$)/u.test(command)) return true;
   if (/\bgh(?:\.exe)?\s+api\b/iu.test(command) && /\|/u.test(command)) return true;
   return false;
-}
-
-function formatDiagnostic(diagnostic) {
-  const reason = /\breason=([\w-]+)/u.exec(diagnostic)?.[1];
-  const fix = reason && Object.hasOwn(PYTHON_AND_PIPE_FIXES, reason) ? PYTHON_AND_PIPE_FIXES[reason] : undefined;
-  return `PowerShell 参数预检拒绝了命令：${diagnostic}${fix ? `\n${fix}` : ''}`;
 }
 
 async function checkerDigest(signal) {
@@ -102,7 +105,7 @@ async function checkNativeArguments(command, signal, cache) {
     // execFile's message contains its argv, which can include private command arguments. Never expose it.
     const diagnostic = String(error.stderr ?? '').split(/\r?\n/).find(line => /^CheckedPowerShell (?:native-argument-error|syntax-error|parameter-error|input-error|regex-error)\b/.test(line));
     const failure = new Error(diagnostic
-      ? formatDiagnostic(diagnostic)
+      ? formatPreflightRejection(diagnostic)
       : 'PowerShell 参数预检不可用，命令尚未执行；请检查受检入口与 PowerShell Core 7。');
     failure.name = 'PowerShellPreflightError';
     failure.code = diagnostic ? 'PWSH_PREFLIGHT_REJECTED' : 'PWSH_PREFLIGHT_UNAVAILABLE';
