@@ -18,6 +18,8 @@ jobs:
           node-version: 24
       - name: Check all JavaScript syntax and package manifests
         run: node scripts/check-source.mjs
+      - name: Verify independent adapter and Web releases
+        run: node --test scripts/workbench-release.test.mjs
       - name: Test skills root and ASAR tool guards
         working-directory: dsh-skills-root-guard
         run: node --test tests/*.test.js

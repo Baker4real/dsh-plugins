@@ -43,15 +43,13 @@ test('host hooks intercept actual loop-request identity and request one logged r
   assert.equal(f.tools.get('genui_reference'), undefined);
 });
 
-test('native skill identity and catalog gate survive progressive content projection', async () => {
+test('native skill loading stays intact, including GenUI, with a separate section reader', async () => {
   const f = fixture(); await apply(f.ctx);
   assert.equal(f.tools.get('skill'), f.originals.get('skill'));
   const raw = { name: 'genui', provider: 'fixture', content: 'original full document' };
-  const projected = await f.hooks.get('tools/post-execute')({ name: 'skill', arguments: { name: 'genui' } }, { isError: false, value: raw }, async () => ({ kind: 'accept' }));
-  assert.ok(projected.value.content.includes('genui_reference'));
-  assert.equal(projected.value.provider, raw.provider);
   const other = { name: 'tdd', provider: 'fixture', content: 'untouched' };
   const decision = { kind: 'accept' };
+  assert.equal(await f.hooks.get('tools/post-execute')({ name: 'skill', arguments: { name: 'genui' } }, { isError: false, value: raw }, async () => decision), decision);
   assert.equal(await f.hooks.get('tools/post-execute')({ name: 'skill', arguments: { name: 'tdd' } }, { isError: false, value: other }, async () => decision), decision);
   assert.equal(f.tools.get('genui_reference').parameters.properties.section.type, 'string');
   f.dispose();

@@ -1,20 +1,18 @@
 {
   "name": "dsh-gpt-image-playground-magpie",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Connects the GPT Image Playground workbench to magpie's 幻灵AI GPT Image models through a same-origin Host route.",
   "type": "module",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "index.js",
-    "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -24,10 +22,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true
     }
   },
   "engines": {
@@ -35,7 +29,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check index.js && node --check client.js && node --check scripts/verify-workbench-profile.mjs && npm test",
+    "check": "node --check index.js && node --check scripts/verify-workbench-profile.mjs && npm test",
     "verify:workbench": "node scripts/verify-workbench-profile.mjs"
   },
   "license": "MIT"

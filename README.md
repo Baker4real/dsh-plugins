@@ -18,7 +18,7 @@ intent: 汇集本地维护的 DSH 插件源码，说明各目录、检查与安�
 | `dsh-skills-root-guard/` | 拦截 skills 根直接写入，并把 ASAR 原生搜索引导到 Host 源码读取器 | [说明](dsh-skills-root-guard/README.md) |
 | `dsh-failure-status-dot/` | 失败完成红点、生成产物一致性检查与真实会话验收夹具 | [说明](dsh-failure-status-dot/README.md) |
 
-`patches/` 保存经干净安装验证的精确版本 npm 本地补丁；迁移与恢复流程见 [补丁目录说明](patches/README.md)。
+`patches/` 保存历史 npm 补丁，不代表当前安装状态；适用边界见 [补丁目录说明](patches/README.md)。
 
 子代理工作台基于 [miuzel/dsh-subagent-ui](https://github.com/miuzel/dsh-subagent-ui)，保留完整上游历史和原始 [MIT 许可证](dsh-subagent-ui/LICENSE)，本地改动随源码一并纳入。其余目录为本地维护的独立插件，许可按各包自身声明。
 
@@ -27,6 +27,21 @@ intent: 汇集本地维护的 DSH 插件源码，说明各目录、检查与安�
 使用 Harness 的 `plugin_manager` 安装各包目录。部分目录下的子 bundle 需要独立安装；所需宿主版本和实际检查命令见对应 README。`@local/*` 包名和 `private: true` 保留其本地安装语义，不表示 GitHub 仓库是私有的，也不发布 npm 包。
 
 插件已启用但未运行时，先用 `plugin_manager.list_bundles` 按包名查兼容性，再分别核对 Host 激活与 Client 实际加载；开关打开只表示选中。链接安装的应用与验收见 [已安装插件的小改动](dsh-progress-guard/docs/plugin-small-change.md)。
+
+## 生图工作台的两个版本
+
+`dsh-gpt-image-playground` 托管 Web 应用，`dsh-gpt-image-playground-magpie` 只提供独立网关。插件清单中的 `version` 只代表适配器，`dsh.upstream.version` 才是内嵌应用。即使使用本地链接，也要分别查询 npm 稳定版与 [工作台正式发布](https://github.com/CookSleep/gpt_image_playground/releases/latest)。
+
+```text
+node scripts/workbench-release.mjs plan ACTIVE WEB_LATEST NPM_LATEST
+node scripts/workbench-release.mjs stage ACTIVE RAW_ADAPTER SRC VERIFIED_COMMIT NEW_DIR
+node scripts/workbench-release.mjs verify DIR [DSH_ORIGIN]
+node --test scripts/workbench-release.test.mjs
+```
+
+- `plan` 比较传入的稳定版本号，本身不联网。`action` 和 `adapterAction` 必须分别检查；`unchecked` 不是最新。
+- `stage` 输入当前安装目录、已核验的原始 npm 解包目录、官方正式标签的干净检出及其构建、已验证的提交和不存在的新目录。用上游锁文件构建、测试，禁止拿已加工的链接包当原包。不认识的适配器先审查其改动再更新指纹。新目录只作为候选，保留旧目录供回滚。
+- 用插件管理器切换，保持原启停状态。`verify` 只传目录时检查磁盘；对启用项另传实际本机 DSH 地址，核对设置接口、代理路径、应用主模块与托管资源。再看 Host、Client 和实际页面。资源一致不等于控件可见或真实生图成功。失败时通过管理器恢复原目录或原 npm 精确版本并复验，不改用户数据。
 
 ## 宿主升级检查
 

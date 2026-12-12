@@ -2,12 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { createUserMessage, isAgentLoopRequest } from '@deepseek-ai/dsh-llm';
 import { initialSources, foldSources, guardCitationStream, REPAIR_REQUEST } from './citations.js';
-import { createBoundedFetchTool, createProgressiveSkillTool, projectGenuiSkillValue } from './content-tools.js';
+import { createBoundedFetchTool, createProgressiveSkillTool } from './content-tools.js';
 import { createExaSearchTool, initialSearchHealth } from './search.js';
-import { completeSkillResult, createSkillReloadTool, projectLoadedSkill } from './skill-loading.js';
+import { createSkillReloadTool, projectLoadedSkill } from './skill-loading.js';
 import { guardAskUserQuestion } from './question-guard.js';
 import { explicitGitGlob, recoverExplicitGitGlob, projectGitGlob } from './glob-tools.js';
-import { projectGenuiValidation } from './genui-validation.js';
 import { recoverTruncatedSseStream } from './stream-recovery.js';
 
 export const inject = ['tools', 'agents', 'sessionProjections', 'cordisInspect', 'subprocess', 'workingDirectory'];
@@ -60,7 +59,7 @@ export async function apply(ctx) {
           disposers.push(agent.ctx.tools.register({
             ...sections,
             name: 'genui_reference',
-            description: 'Read GenUI reference sections after loading the genui skill. Choose core, all, charts, interaction, advanced, examples, or an upstream heading.',
+            description: 'Optional GenUI reference lookup. Choose all, charts, interaction, advanced, examples, or an upstream heading. The local core summary is not authoritative.',
             parameters: { type: 'object', properties: { section: { type: 'string', description: 'Reference section or all for the unchanged full upstream document.' } }, required: ['section'], additionalProperties: false },
             execute: (args, exec) => sections.execute({ name: 'genui', section: args.section }, exec),
             presentCall: args => ({ card: 'generic', title: 'GenUI 分段参考', kind: 'read', rawInput: args }),
@@ -75,8 +74,7 @@ export async function apply(ctx) {
     }, 'agent-reliability: scoped tools');
     const nativeGlob = agent.ctx.tools.get('glob', agent);
     if (nativeGlob) wrapped.push('glob');
-    const nativeValidation = agent.ctx.tools.get('validate_dsh_ui', agent);
-    installed.set(agent.id, { effect, wrapped, nativeGlob, nativeValidation });
+    installed.set(agent.id, { effect, wrapped, nativeGlob });
   }
   ctx.on('agent/created', ({ agent }) => installAgent(agent));
   for (const agent of ctx.agents.list()) installAgent(agent);
@@ -99,11 +97,6 @@ export async function apply(ctx) {
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next();
-    if (exec.name === 'validate_dsh_ui') {
-      const nativeValidation = installed.get(exec.agent?.id)?.nativeValidation;
-      if (exec.agent?.ctx.tools.get(exec.name, exec.agent, exec.toolSet) !== nativeValidation) return decision;
-      return projectGenuiValidation(exec, result, decision, nativeValidation);
-    }
     if (exec.name === 'glob') {
       const nativeGlob = installed.get(exec.agent?.id)?.nativeGlob;
       if (!nativeGlob || exec.agent?.ctx.tools.get(exec.name, exec.agent, exec.toolSet) !== nativeGlob) return decision;
@@ -111,13 +104,7 @@ export async function apply(ctx) {
     }
     if (exec.name !== 'skill') return decision;
     const nativeSkill = exec.agent?.ctx.tools.get('skill', exec.agent, exec.toolSet);
-    const projected = projectLoadedSkill(exec, result, decision, nativeSkill);
-    if (projected !== decision) return projected;
-    if (exec.name !== 'skill' || exec.arguments?.name !== 'genui' || result.isError || exec.signal?.aborted || decision.kind !== 'accept' || Object.hasOwn(decision, 'content') || Object.hasOwn(decision, 'value')) return decision;
-    if (nativeSkill && !completeSkillResult(exec, result, nativeSkill)) return decision;
-    const raw = result.value;
-    if (raw?.name !== 'genui') return decision;
-    return { ...decision, value: projectGenuiSkillValue(raw) };
+    return projectLoadedSkill(exec, result, decision, nativeSkill);
   });
 
   ctx.on('llm/stream', async function* (options, next) {
@@ -153,11 +140,11 @@ export async function apply(ctx) {
       const agent = input.sessionId ? ctx.agents.get(input.sessionId) : undefined;
       const state = agent ? registry.stateOf(agent.session) : undefined;
       return {
-        version: '1.0.5', citationStreamGuard: true, questionSchemaGuard: true, globExplicitGit: true, genuiValidationGuard: true, truncatedSseRetryGuard: true, activeAgents: installed.size,
+        version: '1.0.6', citationStreamGuard: true, questionSchemaGuard: true, globExplicitGit: true, genuiValidationGuard: false, truncatedSseRetryGuard: true, activeAgents: installed.size,
         wrappers: input.sessionId ? installed.get(input.sessionId)?.wrapped ?? [] : [...new Set([...installed.values()].flatMap(item => item.wrapped))],
         toolGuards: agent ? {
           glob: Boolean(installed.get(agent.id)?.nativeGlob) && agent.ctx.tools.get('glob', agent) === installed.get(agent.id)?.nativeGlob,
-          validate_dsh_ui: Boolean(installed.get(agent.id)?.nativeValidation) && agent.ctx.tools.get('validate_dsh_ui', agent) === installed.get(agent.id)?.nativeValidation,
+          validate_dsh_ui: false,
         } : null,
         sourceCount: state ? Object.keys(state.sources).length : null,
         search: { ...health }, metrics: { ...metrics },

@@ -183,17 +183,18 @@ function skillFixture(content = '# Full GenUI\r\n' + '完整功能😀\r\n'.repe
   return { original, values, tool: createProgressiveSkillTool(original) };
 }
 
-test('genui defaults to a complete compact core and preserves upstream resource context', async () => {
+test('the reference reader defaults to upstream; only explicit core selects the optional summary', async () => {
   const { tool, values } = skillFixture();
-  const result = await tool.execute({ name: 'genui' }, exec);
+  const initial = await tool.execute({ name: 'genui' }, exec);
+  assert.ok(initial === values.get('genui'), 'implicit loading replaced upstream instructions');
+  const result = await tool.execute({ name: 'genui', section: 'core' }, exec);
+  assert.doesNotMatch(result.content, /默认返回本节|≥3 条并列要点|遵循 `next=fix_and_revalidate`/);
   assert.ok([...result.content].length >= 4000 && [...result.content].length <= 6000);
   assert.equal(result.provider, 'fixture-provider');
   assert.equal(result.resourceBase, '/fixtures/skills/genui');
   for (const rule of [/语言/, /API Key/, /秘密/, /validate_dsh_ui/, /≥3/, /table/, /本地/, /next=emit_repaired_fence/, /native_fence_json/, /block_markdown/, /section/, /charts/, /interaction/, /advanced/, /examples/, /all/, /computed/, /map/]) assert.match(result.content, rule);
   for (const field of ['columns', 'rows', 'pairs', 'key', 'value', 'diffs', 'content', 'groups', 'answer', 'explanation']) assert.ok(result.content.includes(field));
   assert.match(tool.output.render({ name: 'genui' }, result)[0].text, /<skill_content name="genui">/);
-  const explicit = await tool.execute({ name: 'genui', section: 'core' }, exec);
-  assert.equal(explicit.content, result.content);
   const all = await tool.execute({ name: 'genui', section: 'all' }, exec);
   assert.equal(all, values.get('genui'));
   assert.notEqual(all.content, result.content);
@@ -205,7 +206,7 @@ test('genui defaults to a complete compact core and preserves upstream resource 
 test('genui sections come from upstream headings; all retains every byte and unknown sections fail', async () => {
   const content = String.fromCharCode(0xfeff) + '# GenUI\r\n前言😀\r\n## 组件词汇（只允许这些 type）\r\n### 布局\r\nlayout marker\r\n### 展示\r\ndisplay marker\r\n### 图表\r\nchart marker\r\n```md\r\n### 交互\r\n```\r\n### 交互\r\ninteractive marker\r\n#### 聚合\r\nchild marker\r\n### 高级\r\nadvanced marker\r\n## 什么时候用：内容类型 → 组件映射\r\nmapping marker\r\n## 行内富文本（文字类回答的底座）\r\nrich marker\r\n## 范例：示范「判断」，不要照抄组件序列\r\nexample marker\r\n### 子示例\r\nchild example\r\n## 编排范式\r\ncomposition marker\r\n### Computed（输入驱动计算）\r\ncomputed marker\r\n## 使用规则\r\nrules marker\r\n### 地图 `map`：地点选择与内联路线\r\nmap marker\r\n';
   const { tool, original, values } = skillFixture(content);
-  assert.match(tool.parameters.properties.section.description, /core.*all.*charts.*interaction.*advanced.*examples/);
+  assert.match(tool.parameters.properties.section.description, /all \(default, byte-for-byte original\).*core \(optional summary\).*charts.*interaction.*advanced.*examples/);
   for (const [section, marker] of [['charts', 'chart marker'], ['interaction', 'interactive marker'], ['advanced', 'advanced marker'], ['examples', 'example marker'], ['layout', 'layout marker'], ['display', 'display marker'], ['mapping', 'mapping marker'], ['rich-text', 'rich marker'], ['composition', 'composition marker'], ['computed', 'computed marker'], ['rules', 'rules marker'], ['map', 'map marker']]) {
     const args = { name: 'genui', section };
     const result = await tool.execute(args, exec);

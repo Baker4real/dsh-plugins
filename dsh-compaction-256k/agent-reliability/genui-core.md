@@ -1,6 +1,6 @@
 # GenUI 核心入口
 
-本节是常用规则的完整短入口，`skill({"name":"genui"})` 默认返回本节。完整能力用 `genui_reference({"section":"all"})` 读取上游全文，保留全部内容；`section="core"` 返回本节。需要详细字段或示例时，按下面的条件调用 `genui_reference` 读取对应 section，再写规格。相对文档路径继续以工具返回的原始 resourceBase 为基准。
+本节是显式 `genui_reference({"section":"core"})` 才返回的本地速查，不替代原版说明或限制其功能。`skill({"name":"genui"})` 首次返回上游全文，`genui_reference({"section":"all"})` 可重读。组件、限制及输出协议以上游当前版本和实际校验结果为准。相对文档路径以原始 resourceBase 为基准。
 
 ## 按需读取
 
@@ -18,7 +18,7 @@
 
 UI 写在回答正文的 `dsh-ui` 围栏内，围栏正文是一份严格 JSON 对象，形如 `{"title":"标题","gap":14,"items":[{"type":"text","content":"正文"}]}`。开头语言标记只写 dsh-ui，收尾独占一行。围栏只出现在回答正文，思考块里的 UI 不渲染；一闭合即渲染。工具行卡片可用 `render_ui`，内联回答用围栏。
 
-当结构能帮助理解时直接用 UI。≥3 条并列要点用 list；数字对比用 table；指标、进度、状态用 stat/progress/badge；步骤用 steps/timeline；流程和架构用 diagram/mermaid；单条结论或风险用 callout；代码、变更、配置用 code/diff/json；趋势或占比用 chart/echart。纯问答、一句话能说清的事或用户明确不要 UI 时用文字。
+按内容选择表达方式：并列要点可用 list；数字对比用 table；指标、进度、状态用 stat/progress/badge；步骤用 steps/timeline；流程和架构用 diagram/mermaid；单条结论或风险用 callout；代码、变更、配置用 code/diff/json；趋势或占比用 chart/echart。普通解释和短清单可直接用文字，尊重用户的纯文字要求。
 
 一份信息只表达一次，一个主题选一个主组件，一条回答只有一个视觉焦点。默认不套卡片；card 用于并排项、数据对象或统一底色的风险清单。先按内容选择编排，避免复用固定骨架。hero 一条回答最多一个；grid 子节点可用 span 做宽窄混排，章节切换用带 label 的 divider。主题跟随宿主，只有颜色确实携带语义时才指定 palette 或 accent。
 
@@ -26,9 +26,9 @@ UI 写在回答正文的 `dsh-ui` 围栏内，围栏正文是一份严格 JSON �
 
 发出前检查 JSON 括号配对、引号转义、无尾逗号，根对象最后一个字符为 `}`。每个组件节点必须有字符串 type；字段名照契约写。错误字段可能使组件被丢弃，结构错误可能使围栏退化为代码块。
 
-spec ≥3 个组件、包含 table、任一组件接近资源上限，或字段不确定时，先调用 `validate_dsh_ui`，spec 传实际准备发出的 JSON 文本。`next=fix_and_revalidate` 时按诊断修正并重验；`next=emit_fence` 时发已验证规格；`next=emit_repaired_fence` 时照抄 repaired_json。若返回 native_fence_json，发这个确切 JSON，保留原生投影。`warning=policy_truncated` 表示原内容未完整保留，即使 `status=valid` 也要拆分或缩减组件并重验，确认所有条目仍在；此时 `repaired_json` 和 `native_fence_json` 仅保留为诊断证据，遵循 `next=fix_and_revalidate`。`warning=unknown_field` 修字段后重验；`warning=block_markdown` 按 replacement 改为结构节点并重验。≤2 个简单组件且未接近上限可跳过验证。
+spec ≥3 个组件、包含 table、任一组件接近资源上限，或字段不确定时，先调用 `validate_dsh_ui`，spec 传实际准备发出的 JSON 文本。`next=fix_and_revalidate` 时按诊断修正并重验；`next=emit_fence` 时发已验证规格；`next=emit_repaired_fence` 时照抄 repaired_json。若返回 native_fence_json，发这个确切 JSON，保留原生投影。`warning=policy_truncated` 提示核对内容是否完整，不改写原版 `next`。`warning=unknown_field` 修字段后重验；`warning=block_markdown` 按 replacement 改为结构节点并重验。
 
-整棵树 ≤200 节点、嵌套 ≤8 层；单个 table ≤50 行、≤12 列，list ≤50 项，file-tree 每层 ≤50 节点，tabs ≤12 页，accordion ≤24 项。超长内容拆成多个组件并验证，别依赖静默截断。一条回答通常 3-8 个组件，数量服从信息需要；hero 只用一个，scene3d 的 mesh 1-5 个，plot 指定合理 xMin/xMax。svg 文档最多 12000 字符，超限精简或拆分后重验。
+节点、嵌套、表格和图形上限以当前原版为准。信息较长时可拆分并核对内容，组件数量服从信息需要，不设配额。
 
 ## 常用字段
 

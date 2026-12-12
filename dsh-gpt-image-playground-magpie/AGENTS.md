@@ -13,19 +13,19 @@ DeepSeek Harness 本地 bundle：让 `dsh-gpt-image-playground` 通过本机 mag
 
 ## 技术栈
 
-Node.js ESM；Cordis Host `webServer` 路由 + Web Client module；`node:test`；无运行时 npm 依赖。README 的 Markdown 纳入 OKF，本文件是 Agent 控制文件，不纳入。
+Node.js ESM；Cordis Host `webServer` 同源路由；`node:test`；无运行时 npm 依赖。README 的 Markdown 纳入 OKF，本文件是 Agent 控制文件，不纳入。
 
 ## 目录与约定
 
 - `index.js`：Host 转发、同源与请求头边界、图片 URL 转 base64。
-- `client.js`：通过上游 URL 参数导入 `magpie-huanling`；每个 `SEED_VERSION` 最多一次。
+- 网关不发布浏览器入口，不改工作台地址、存储或默认配置。工作台版本和 Web 构建验收见上级 README「生图工作台的两个版本」。
 - `scripts/verify-workbench-profile.mjs`：CDP 优先、LevelDB 回退，只输出目标 profile 白名单。
-- `test/`：公开 HTTP 路由和 Client `apply()` 行为测试；浏览器存储用模拟环境。
+- `test/`：同源路由、无客户端入口、卸载和脱敏回读测试。
 - `locale/`、`icon.svg`：插件管理展示资源。
 
 真实 Key、cookie、完整工作台存储和临时图片签名 URL 不写入源码、测试、文档或输出。路由只转发 allowlist 路径，拒绝跨源浏览器调用。
 
-## 当前状态
+## 历史部署证据（不是当前版本）
 
 2026-11-09：0.2.1 已在本机安装，两个模型均完成真实出图；离线测试和真实 LevelDB 回读通过。CDP 实机读取因 Edge 连接超时未验证，不能宣称该路径已 live verified。后续只在上游契约变化、运行异常或 CDP 可用时继续，无额外待办功能。
 

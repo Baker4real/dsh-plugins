@@ -163,7 +163,8 @@ test('host llm/stream reclassifies truncated SSE error on loop and auxiliary str
   assert.equal(auxChunks.find(c => c.type === 'text-delta').text, 'Claim\uE200cite\uE202turnInvented\uE201');
 
   const status = await f.status();
-  assert.equal(status.version, '1.0.5');
+  assert.equal(status.version, '1.0.6');
+  assert.equal(status.genuiValidationGuard, false);
   assert.equal(status.truncatedSseRetryGuard, true);
   assert.equal(status.metrics.reclassifiedSseErrors, 2);
 

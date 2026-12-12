@@ -92,16 +92,14 @@ test('explicit .git/config is anchored to its search root when the session direc
   assert.equal(text(result).replaceAll('\\', '/'), join(f.root, '.git/config').replaceAll('\\', '/'));
 });
 
-test('truncated validation requires revalidation and retains diagnostics and native JSON verbatim', async t => {
+test('truncated validation retains the native decision, diagnostics and JSON verbatim', async t => {
   const f = await fixture(t);
   const args = { spec: { items: [{ type: 'table', columns: ['id'], rows: Array.from({ length: 51 }, (_, i) => [i + 1]) }] } };
   const raw = await f.nativeValidation.execute(args);
   const result = await f.call('validate_dsh_ui', args);
   assert.equal(result.isError, false, text(result));
-  assert.match(text(result), /^next=fix_and_revalidate$/m);
-  assert.match(text(result), /^status=valid$/m);
-  assert.match(text(result), /^content_fidelity=not_preserved$/m);
-  assert.equal(text(result).split('native_fence_json:')[1], raw.split('native_fence_json:')[1]);
+  assert.equal(text(result), raw);
+  assert.match(text(result), /^next=emit_fence$/m);
   assert.match(text(result), /^warning=policy_truncated path="\$\.items\[0\]\.rows" detail="rows truncated to 50"$/m);
   assert.equal(f.tools.get('validate_dsh_ui'), f.nativeValidation);
 });
@@ -168,14 +166,13 @@ test('clean and repairable validator results, including payload text mentioning 
   }
 });
 
-test('truncated repaired JSON retains every repair byte and other warning fields while requiring correction', async t => {
+test('truncated repaired JSON keeps the original repair decision and every warning', async t => {
   const f = await fixture(t);
   const raw = '[genui-validation]\nstatus=invalid\nerror=invalid_json\ndiagnostic="keep"\nwarning=policy_truncated path="items" detail="limit"\nwarning=unknown_field path="items[0].typo"\nrepair=applied\nrepair_count=1\nnext=emit_repaired_fence\nreply_language=conversation\nrepaired_json:\n```\n{"items":[]}\n```';
   f.nativeValidation.execute = async () => raw;
   const result = text(await f.call('validate_dsh_ui', { spec: {} }));
-  assert.equal(result.split('repaired_json:')[1], raw.split('repaired_json:')[1]);
-  assert.match(result, /^next=fix_and_revalidate$/m);
-  for (const line of raw.split('\n').filter(line => /^(status|error|diagnostic|warning|repair)/.test(line))) assert.ok(result.includes(line));
+  assert.equal(result, raw);
+  assert.match(result, /^next=emit_repaired_fence$/m);
 });
 
 test('other post-execute content, value, block and additional contexts retain their authority', async t => {
@@ -185,7 +182,7 @@ test('other post-execute content, value, block and additional contexts retain th
   const additionalContexts = [{ role: 'user', content: [{ type: 'text', text: 'downstream context' }], source: { kind: 'fixture' } }];
   decision = { kind: 'accept', additionalContexts };
   const projected = await f.call('validate_dsh_ui', { spec: {} });
-  assert.match(text(projected), /^next=fix_and_revalidate$/m);
+  assert.equal(text(projected), await f.nativeValidation.execute({ spec: {} }));
   assert.deepEqual(projected.additionalContexts, additionalContexts);
   decision = { kind: 'accept', content: [{ type: 'text', text: 'other policy content' }] };
   assert.equal(text(await f.call('validate_dsh_ui', { spec: {} })), 'other policy content');

@@ -208,7 +208,7 @@ function genuiSection(content, section) {
 }
 
 const GENUI_CORE = readFileSync(new URL('./genui-core.md', import.meta.url), 'utf8');
-export function projectGenuiSkillValue(raw, section = 'core') {
+export function projectGenuiSkillValue(raw, section = 'all') {
   if (raw?.name !== 'genui' || section.toLowerCase() === 'all') return raw;
   return { ...raw, content: section.toLowerCase() === 'core' ? GENUI_CORE : genuiSection(raw.content, section) };
 }
@@ -217,12 +217,12 @@ export function projectGenuiSkillValue(raw, section = 'core') {
 export function createProgressiveSkillTool(original) {
   return {
     ...original,
-    description: 'Load skill instructions before acting on a task that names or clearly matches the skill. GenUI opens its compact core with on-demand sections; other skills retain their full original content and resources.',
+    description: 'Return upstream skill content and resources. GenUI also supports explicit section lookup.',
     parameters: {
       ...original.parameters,
       properties: {
         ...original.parameters.properties,
-        section: { type: 'string', description: 'GenUI only: core (default), all (byte-for-byte original), charts, interaction, advanced, examples, layout, display, mapping, rich-text, composition, computed, map, rules; or a unique upstream heading title/#anchor. Other skills ignore this option.' },
+        section: { type: 'string', description: 'GenUI only: all (default, byte-for-byte original), core (optional summary), charts, interaction, advanced, examples, layout, display, mapping, rich-text, composition, computed, map, rules; or a unique upstream heading title/#anchor. Other skills ignore this option.' },
       },
     },
     output: {
@@ -233,8 +233,7 @@ export function createProgressiveSkillTool(original) {
     async execute(args, exec) {
       validateKeys(args, ['name', 'section']);
       const raw = await original.execute({ name: args.name }, exec);
-      const section = args.section?.trim() ?? 'core';
-      return projectGenuiSkillValue(raw, section);
+      return projectGenuiSkillValue(raw, args.section?.trim());
     },
   };
 }

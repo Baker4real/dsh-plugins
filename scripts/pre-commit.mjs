@@ -12,7 +12,7 @@ function run(command, commandArgs, cwd = root) {
 }
 
 function stagedFiles() {
-  const out = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR'], {
+  const out = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACDMR'], {
     cwd: root,
     encoding: 'utf8',
     windowsHide: true,
@@ -30,6 +30,12 @@ if (needsSourceCheck) {
 }
 
 const targets = [
+  {
+    name: 'workbench-release',
+    match: file => /^scripts\/workbench-release(?:\.test)?\.mjs$/.test(file) || file === 'scripts/pre-commit.mjs',
+    cwd: root,
+    args: ['--test', 'scripts/workbench-release.test.mjs'],
+  },
   {
     name: 'dsh-compaction-256k/agent-reliability',
     match: file => file.startsWith('dsh-compaction-256k/agent-reliability/'),

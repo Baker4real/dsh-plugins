@@ -53,11 +53,12 @@ export async function apply(ctx) {
     if (!valid.includes('](https://usemagpie.ai/docs/start)') || valid.includes(sourceId)) throw new Error('Valid source was not resolved by the live waterfall');
     const invalid = await stream('bad');
     if (!invalid.includes('引用未验证') || invalid.includes('turnNotASource')) throw new Error('Invalid source survived the live waterfall');
-    const core = await call('skill', { name: 'genui' });
+    const first = await call('skill', { name: 'genui' });
+    const core = await call('genui_reference', { section: 'core' });
     const full = await call('genui_reference', { section: 'all' });
     const advanced = await call('genui_reference', { section: 'charts' });
     const rawSkill = await ctx.skills.get('genui', { cwd: fileURLToPath(new URL('../../', import.meta.url)), scope: agent, signal });
-    if (full.value?.content !== rawSkill.content) throw new Error('Full GenUI content differs from the upstream skill');
+    if (!rawSkill?.content || first.value?.content !== rawSkill.content || full.value?.content !== rawSkill.content) throw new Error('Full GenUI content differs from the upstream skill');
     if (!core.value?.content.includes('核心入口') || !advanced.value?.content.includes('echart')) throw new Error('Progressive GenUI sections are unavailable');
     if (ctx.tools.get('skill', agent) !== nativeSkill) throw new Error('Native skill identity changed');
     const estimate = content => ctx.tokenMeter.estimateMessage(createToolResultMessage({ callId: 'measurement', content: [{ type: 'text', text: content }] }));

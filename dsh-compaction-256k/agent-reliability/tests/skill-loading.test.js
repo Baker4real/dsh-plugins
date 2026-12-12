@@ -122,16 +122,18 @@ test('failed, aborted and unknown outcomes cannot create a complete-load receipt
   assert.deepEqual((await f.call()).content, renderSkill({}, skill()));
 });
 
-test('GenUI core and partial projections are never evidence of the complete upstream body', async t => {
+test('optional GenUI sections cannot replace the full document on the first native load', async t => {
   const f = await fixture(t);
   const full = skill('genui', '# GenUI\n## Charts\nFull chart guidance.\n## Advanced\nFull advanced guidance.\n');
   f.setValue(full);
-  const first = await f.call();
-  assert.match(text(first), /genui_reference/);
-  assert.deepEqual((await f.call()).content, first.content);
+  const charts = await f.call('genui_reference', { args: { section: 'charts' } });
+  assert.match(text(charts), /Full chart guidance/);
+  assert.doesNotMatch(text(charts), /Full advanced guidance/);
   f.nativeSkill.projectContent = () => [{ type: 'text', text: '<skill_content name="genui">partial only</skill_content>' }];
   assert.match(text(await f.call()), /partial only/);
   delete f.nativeSkill.projectContent;
+  assert.deepEqual((await f.call()).content, renderSkill({}, full));
+  assert.match(text(await f.call()), /already loaded/);
   const reload = await f.call('skill_reload');
   assert.deepEqual(reload.content, renderSkill({}, full));
   assert.match(text(await f.call()), /already loaded/);
