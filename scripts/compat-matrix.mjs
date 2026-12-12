@@ -18,6 +18,7 @@ export const bundles = [
   { dir: 'dsh-progress-guard/goal-wait', name: '@local/dsh-goal-wait', client: true },
   { dir: 'dsh-skills-root-guard', name: '@local/dsh-skills-root-guard' },
   { dir: 'dsh-failure-status-dot', name: '@local/dsh-failure-status-dot', client: true },
+  { dir: 'dsh-genui-choices', name: '@local/dsh-genui-choices', client: true },
   { dir: 'dsh-gpt-image-playground-magpie', name: 'dsh-gpt-image-playground-magpie' },
 ];
 

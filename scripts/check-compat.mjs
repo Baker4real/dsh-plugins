@@ -10,6 +10,7 @@ const { values } = parseArgs({ options: { desktop: { type: 'boolean' }, 'reliabi
 const compaction = 'dsh-compaction-256k';
 const reliability = `${compaction}/agent-reliability`;
 const progress = 'dsh-progress-guard';
+const choices = 'dsh-genui-choices';
 const url = path => pathToFileURL(join(root, path)).href;
 
 function run(args, dir = '.', executable = process.execPath, env = process.env) {
@@ -22,6 +23,7 @@ function run(args, dir = '.', executable = process.execPath, env = process.env) 
 function portable() {
   console.log(`[compat] SDK ${target}; Desktop/ASAR, native drivers, live UI and Goal driver NOT tested`);
   run(['--test', 'scripts/compat-matrix.test.mjs']);
+  run(['tests/choices.mjs', '--portable'], choices);
   const sdk = ['--import', url('scripts/compat-sdk.mjs')];
   run([...sdk, '--test', '--test-concurrency=1',
     'scripts/compat-goal.test.mjs',
@@ -41,6 +43,7 @@ function desktop() {
   const electron = { ...env, ELECTRON_RUN_AS_NODE: '1', DSH_CHECK_LOADER: '1', DSH_CHECK_RESOURCES: resources };
   const loader = ['--import', url(`${progress}/scripts/check-runtime.mjs`)];
   run([...loader, 'scripts/compat-desktop.mjs'], '.', exe, electron);
+  run(['tests/choices.mjs', '--desktop'], choices, exe, electron);
   run(['scripts/preset-sync.mjs', 'check', '--resources', resources], compaction, process.execPath, env);
   run([...loader, '--test', 'tests/compaction.test.js', 'tests/context-meter.test.js'], compaction, exe, electron);
   run([...loader, '--test', 'tests/*.test.js'], reliability, exe, electron);

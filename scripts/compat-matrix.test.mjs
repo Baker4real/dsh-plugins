@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { mkdtempDisposableSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { checkStableInputs } from './compat-inputs.mjs';
@@ -12,11 +13,31 @@ import { preCommitPlan } from './pre-commit.mjs';
 const sdk = createRequire(join(root, 'dsh-compaction-256k/package.json'));
 const boot = await import(pathToFileURL(sdk.resolve('@deepseek-ai/dsh-app-boot')));
 
-test('all ten distinct desktop bundles load their declared patches under the target SDK', () => {
+test('the matrix covers every owned bundle manifest, including untracked packages', () => {
+  // Exempt only reviewed fixture and upstream paths, not arbitrary smoke-like names.
+  const excluded = new Set([
+    'dsh-compaction-256k/agent-reliability/smoke',
+    'dsh-compaction-256k/agent-reliability/smoke-question',
+    'dsh-compaction-256k/smoke',
+    'dsh-compaction-256k/smoke/opener',
+    'dsh-compaction-256k/smoke/retro',
+    'dsh-failure-status-dot/smoke',
+    'dsh-progress-guard/smoke',
+    'dsh-progress-guard/ui-smoke',
+    'dsh-subagent-ui',
+    'dsh-subagent-ui/test/fixtures/browser',
+  ]);
+  // Exact-file commits set GIT_LITERAL_PATHSPECS, so filter Git's list here.
+  const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    { cwd: root, encoding: 'utf8', windowsHide: true });
+  const owned = files.split('\0').filter(file => posix.basename(file) === 'package.json').map(posix.dirname)
+    .filter(dir => !excluded.has(dir) && readManifest(dir).dsh?.bundle);
+  assert.deepEqual(bundles.map(row => row.dir).sort(), owned.sort());
+});
+
+test('distinct desktop bundles load their declared patches under the target SDK', () => {
   assert.equal(boot.getDshRuntimeVersion(), target);
-  assert.equal(new Set(bundles.map(row => row.dir)).size, 10);
-  assert.equal(new Set(bundles.map(row => row.name)).size, 10);
-  assert.equal(bundles.length, 10);
+  assert.equal(new Set(bundles.map(row => row.name)).size, bundles.length);
   for (const row of bundles) {
     const manifest = readManifest(row.dir);
     checkBundle(row, manifest, boot);
@@ -45,6 +66,8 @@ test('actual SDK packages must match the pins, not just the target printed by th
 
 test('the hook routes deleted files and both sides of a move without probing the working tree', () => {
   const commands = paths => preCommitPlan(paths).map(step => step.args.join(' '));
+  assert.ok(commands(['dsh-genui-choices/client.js']).includes('scripts/check-compat.mjs'));
+  assert.ok(commands(['new-unlisted-bundle/package.json']).includes('scripts/check-compat.mjs'));
   for (const { dir } of bundles) assert.ok(commands([`${dir}/deleted.js`]).includes('scripts/check-compat.mjs'), dir);
   const moved = commands(['dsh-compaction-256k/agent-reliability/旧 文件.js', 'dsh-compaction-256k/scripts/preset-sync.mjs']);
   assert.ok(moved.includes('scripts/check-compat.mjs --reliability-pins'));

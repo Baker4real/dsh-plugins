@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GenUI choice replies",
+    "description": "After you submit a GenUI choice, the chat bubble shows the selected options. The saved message and model input stay unchanged. Disable to see the original text."
+  }
+}

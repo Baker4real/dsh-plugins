@@ -33,7 +33,7 @@ const targets = [
   },
   {
     name: 'desktop-compatibility (portable SDK)',
-    match: file => bundles.some(({ dir }) => file.startsWith(`${dir}/`))
+    match: file => file.endsWith('/package.json') || bundles.some(({ dir }) => file.startsWith(`${dir}/`))
       || /^scripts\/(?:.*compat.*|.*matrix.*|pre-commit|check-source)\.mjs$/.test(file)
       || file === '.github/workflows/check.yml',
     cwd: root,

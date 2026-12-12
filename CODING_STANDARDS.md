@@ -47,5 +47,5 @@ intent: 供评审阶段把关跨文件一致性、插件边界、中间件合作
 以下规则由确定性护栏自动校验，评审时核对其通过证据即可：
 
 - **语法、相对路径与宿主 `peerDependencies` 边界**：`node scripts/check-source.mjs`（CI `portable-checks` 与 `.githooks/pre-commit` 自动运行）。
-- **子包行为回归**：CI [check.yml](.github/workflows/check.yml) 覆盖 `dsh-skills-root-guard`、`dsh-gpt-image-playground-magpie`、`dsh-failure-status-dot`、`dsh-progress-guard/devtools`、`dsh-subagent-ui`、`dsh-compaction-256k` 与 `dsh-compaction-256k/agent-reliability`；本地提交前由 `.githooks/pre-commit` 按改动包触发对应测试。
+- **子包行为回归**：[CI](.github/workflows/check.yml) 和本地提交前检查共用[桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)，覆盖范围和本机补充检查见矩阵；上游子代理工作台另有独立 CI。
 - **宿主兼容与本地补丁预检**：`D:/Codex/tools/dsh-maint/Invoke-DshEvalCompat.ps1` 与 `Invoke-DshHostUpgradePreflight.ps1`。

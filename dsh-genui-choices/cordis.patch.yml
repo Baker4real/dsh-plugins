@@ -1,0 +1,3 @@
+- insert:
+    - id: genui-choices
+      name: '@local/dsh-genui-choices'
