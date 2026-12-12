@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Hash } from 'node:crypto';
 import { Context } from '@deepseek-ai/cordis';
 import { SessionStore } from '@deepseek-ai/dsh-session';
 import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline';
@@ -16,7 +17,11 @@ const text = result => result.content.map(block => block.text ?? '').join('\n');
 async function fixture(t, { seed, inheritedEventCount, projectResults } = {}) {
   const host = new Context();
   await host.plugin(SessionStore);
-  if (projectResults) host.sessions.registerMessageProjection({ type: 'tool/result', project: projectResults });
+  // Project after the append: intercepting tool/result itself would leave the surface empty.
+  if (projectResults) host.sessions.registerMessageProjection({
+    type: 'step/end',
+    project(_event, { nodes, events, baseSeq }) { return projectResults(events[nodes.at(-1) - baseSeq]); },
+  });
   const hooks = new Map(), effects = [], scoped = new Map();
   const session = host.sessions.create('skill-session', { seed, inheritedEventCount, ...(inheritedEventCount > 0 ? { meta: { isSeeded: true, parentSession: 'fixture-parent' } } : {}) });
   const agent = { id: session.id, session };
@@ -90,6 +95,33 @@ test('explicit reload returns every original byte, including GenUI, and leaves n
   assert.deepEqual(genui.content, renderSkill({}, skill('genui', '# Full GenUI\r\n## Advanced\r\nOriginal full instructions.\r\n')));
   assert.equal(f.tools.get('skill'), f.nativeSkill);
   assert.deepEqual(f.tools.get('skill_reload').parameters, f.nativeSkill.parameters);
+});
+
+test('only matching skill calls need a derived tool message, including a committed reload', async t => {
+  const f = await fixture(t);
+  f.tools.register({ ...f.nativeSkill, name: 'read' });
+  await f.call('read');
+  f.setValue(skill('genui'));
+  await f.call();
+  await f.call('skill_reload');
+  await f.call('genui_reference', { args: { section: 'all' } });
+  f.setValue(skill());
+  await f.call('skill_reload');
+  const reload = f.session.surface.nodes.at(-1);
+  const derive = t.mock.method(f.session, 'deriveEventMessage');
+  assert.match(text(await f.call()), /already loaded/);
+  assert.deepEqual(derive.mock.calls.map(call => call.arguments[0].seq), [reload]);
+});
+
+test('a receipt hashes the current body once, not historical versions or copies', async t => {
+  const f = await fixture(t);
+  const previous = skill('tdd', 'Previous instructions.');
+  f.inject(renderSkill({}, previous));
+  await f.call('skill_reload');
+  const updates = t.mock.method(Hash.prototype, 'update');
+  assert.match(text(await f.call()), /already loaded/);
+  const inputs = updates.mock.calls.map(call => call.arguments[0]);
+  assert.deepEqual(inputs.filter(body => body === previous.content || body === skill().content), [skill().content]);
 });
 
 test('user and Harness skill_content injections deduplicate only the identical complete current body', async t => {
@@ -207,7 +239,9 @@ test('official Session message projections, rather than raw log content, determi
   assert.deepEqual((await f.call()).content, renderSkill({}, skill()));
   assert.deepEqual((await f.call()).content, renderSkill({}, skill()));
   assert.ok(f.session.snapshotEvents().some(event => event.type === 'tool/result' && text(event.data.message).includes('<skill_instructions>')));
-  assert.ok(f.session.deriveMessages().filter(message => message.role === 'tool').every(message => text(message).startsWith('Pruned:')));
+  const projected = f.session.deriveMessages().filter(message => message.role === 'tool');
+  assert.equal(projected.length, 2);
+  assert.ok(projected.every(message => text(message).startsWith('Pruned:')));
 });
 
 test('quoted, incomplete and non-skill tool output cannot stand in for a native complete load', async t => {

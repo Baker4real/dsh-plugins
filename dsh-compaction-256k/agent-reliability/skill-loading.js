@@ -8,16 +8,18 @@ function fullSkill(text) {
   return { name: match[1], resources: match[2], body: match[3], fingerprint: createHash('sha256').update(match[3]).digest('hex') };
 }
 
-function isSkillResult(session, event, message) {
-  if (message?.role !== 'tool' || message.isError || event.data.message.isError) return false;
+function hasMatchingCall(session, event, name) {
+  const message = event.data.message;
   const callId = message.source?.callId;
+  if (message.isError || typeof callId !== 'string') return false;
   return event.sourceEventSeqs?.some(seq => {
     const call = session.eventAt(seq);
     if (call?.type !== 'tool/call' || call.data.callId !== callId) return false;
-    if (call.data.name === 'skill' || call.data.name === 'skill_reload') return true;
-    if (call.data.name !== 'genui_reference') return false;
-    try { return JSON.parse(call.data.arguments).section?.trim().toLowerCase() === 'all'; }
-    catch { return false; }
+    try {
+      if (call.data.name === 'skill' || call.data.name === 'skill_reload') return JSON.parse(call.data.arguments)?.name === name;
+      return name === 'genui' && call.data.name === 'genui_reference'
+        && JSON.parse(call.data.arguments)?.section?.trim().toLowerCase() === 'all';
+    } catch { return false; }
   }) === true;
 }
 
@@ -39,19 +41,22 @@ export function projectLoadedSkill(exec, result, decision, nativeSkill) {
     || Object.hasOwn(decision, 'content') || Object.hasOwn(decision, 'value')) return decision;
   const expected = completeSkillResult(exec, result, nativeSkill);
   if (!expected) return decision;
+  const canonical = result.content[0].text;
   const raw = result.value;
   const session = exec.agent?.session;
-  if (!session || !Array.isArray(session.surface?.nodes) || typeof session.deriveEventMessage !== 'function') return decision;
-  for (const seq of session.surface.nodes) {
+  const nodes = session?.surface?.nodes;
+  if (!Array.isArray(nodes) || typeof session.deriveEventMessage !== 'function') return decision;
+  for (const seq of nodes) {
     const event = session.eventAt(seq);
-    if (!event || !['user/message', 'tool/result'].includes(event.type)) continue;
+    if (event?.type === 'tool/result') {
+      if (!hasMatchingCall(session, event, expected.name)) continue;
+    } else if (event?.type !== 'user/message') continue;
     const message = session.deriveEventMessage(event);
-    if (event.type === 'user/message' ? message?.role !== 'user' : !isSkillResult(session, event, message)) continue;
+    if (event.type === 'user/message') {
+      if (message?.role !== 'user') continue;
+    } else if (message?.role !== 'tool' || message.isError || message.source?.callId !== event.data.message.source.callId) continue;
     for (const block of message.content ?? []) {
-      if (block.type !== 'text') continue;
-      const previous = fullSkill(block.text);
-      if (previous?.name === expected.name && previous.resources === expected.resources
-        && previous.fingerprint === expected.fingerprint && previous.body === expected.body) {
+      if (block.type === 'text' && block.text === canonical) {
         return { ...decision, content: [{ type: 'text', text: `Skill "${raw.name}" is already loaded in the current effective context (body SHA-256: ${expected.fingerprint}). Reuse those complete instructions. To read the full body again, call skill_reload({"name":${JSON.stringify(raw.name)}}).` }] };
       }
     }
