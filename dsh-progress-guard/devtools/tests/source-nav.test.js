@@ -35,6 +35,23 @@ test('search centers a bounded snippet on a match far into a minified line', asy
   assert.ok(Buffer.byteLength(JSON.stringify(result, null, 2)) <= 1000);
 });
 
+test('search keeps absolute UTF-16 positions across lines, byte truncation and resumed pages', async () => {
+  const { directory, nav } = await fixture();
+  await writeFile(join(directory, 'lib', 'client.js'), 'zero\r\n\n\u{1f600}hit hit\r\nhit\nhit');
+  const query = { packageName: '@fixture/package', file: 'lib/client.js', needle: 'hit', contextChars: 0, maxBytes: 800 };
+  const positions = [];
+  let offset = 0;
+  do {
+    const page = await nav.search({ ...query, offset });
+    assert.ok(page.nextOffset === null || page.nextOffset > offset);
+    positions.push(...page.matches.map(m => [m.offset, m.line, m.column]));
+    offset = page.nextOffset;
+  } while (offset !== null);
+  assert.deepEqual(positions, [[9, 3, 3], [13, 3, 7], [18, 4, 1], [22, 5, 1]]);
+  const spanning = await nav.search({ ...query, needle: '\nhit', maxBytes: 2048 });
+  assert.deepEqual(spanning.matches.map(m => [m.line, m.column]), [[3, 11], [4, 4]]);
+});
+
 test('tiny byte budgets count the complete pretty-printed source result', async () => {
   const { nav } = await fixture();
   const result = await nav.search({ packageName: '@fixture/package', file: 'lib/client.js', needle: 'x', contextChars: 0, maxMatches: 25, maxBytes: 800 });

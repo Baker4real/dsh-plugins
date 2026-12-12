@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-// Exercise the shipped ModuleLoader registration boundary. Nothing renders here;
-// actual Client mount and DOM behavior are verified on the connected Harness page.
-async function harness() {
+// Capture registration and element delegation, without mounting React or the DOM.
+async function harness(react = {}) {
   let declaration;
   const pending = [];
   const script = await readFile(new URL('../client.js', import.meta.url), 'utf8');
@@ -39,13 +38,75 @@ async function harness() {
       pending.shift()();
     }
   };
-  declaration.factory(() => ({})).apply(ctx);
+  declaration.factory(() => react).apply(ctx);
   return { entries, listeners, notify, flush, ctx, slotEffect: () => slotEffect(), cleanups, pending, localeDisposers };
 }
 
 function officialEntry() {
   return { component() {}, registrant: 'official', options: { key: 'assistant-step', priority: 0 }, children: {} };
 }
+
+async function renderer() {
+  const hooks = [];
+  const { entries, flush, ctx } = await harness({
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    Fragment: Symbol('Fragment'),
+    useCallback(callback) { hooks.push('useCallback'); return callback; },
+  });
+  const original = { ...officialEntry(), inject: { useProjection: true }, locale: 'chat', children: { images: {} } };
+  entries.push(original);
+  flush();
+  const wrapper = ctx.slots.entriesOfSlot()[0];
+  assert.equal(wrapper.options.inject, original.inject);
+  assert.equal(wrapper.options.locale, original.locale);
+  function render(node, groupPart) {
+    hooks.length = 0;
+    const element = wrapper.component({ node, groupPart, useProjection(name) {
+      hooks.push(name);
+      return { duplicates: { repeated: true } };
+    } });
+    assert.deepEqual(hooks, ['useCallback', 'progressGuard']);
+    return element;
+  }
+  return { original, render };
+}
+
+test('ordinary, unsettled and reasoning steps delegate without reading blocks', async () => {
+  const { original, render } = await renderer();
+  for (const [messageId, status, groupPart] of [
+    ['ordinary', 'settled'], ['repeated', 'streaming'], ['repeated', 'settled', 'reasoning'],
+  ]) {
+    const node = { data: { finalNode: { messageId }, status, get blocks() { assert.fail(`read blocks: ${messageId}/${status}/${groupPart}`); } } };
+    const delegated = render(node, groupPart);
+    assert.equal(delegated.type, original.component);
+    assert.equal(delegated.props.node, node);
+    assert.equal(delegated.props.groupPart, groupPart);
+    assert.equal(delegated.props.renderSlot('images', {}).props.standard.node, node);
+  }
+});
+
+test('settled duplicates classify each block once and fold only text in original order', async () => {
+  const { original, render } = await renderer();
+  let classifications = 0;
+  const blocks = ['text', 'tool', 'text', 'reasoning'].map((kind, index) => ({
+    index, get kind() { classifications++; return kind; },
+  }));
+  const data = { status: 'settled', finalNode: { messageId: 'repeated' }, blocks };
+  const [visible, details] = render({ data }).children;
+  assert.equal(classifications, blocks.length);
+  assert.equal(visible.type, original.component);
+  assert.deepEqual([...visible.props.node.data.blocks], [blocks[1], blocks[3]]);
+  assert.equal(details.type, 'details');
+  assert.equal(details.props['data-progress-guard'], 'repeated');
+  const [summary, folded] = details.children;
+  assert.equal(summary.type, 'summary');
+  assert.equal(folded.type, original.component);
+  assert.deepEqual([...folded.props.node.data.blocks], [blocks[0], blocks[2]]);
+  const noText = { data: { ...data, blocks: [blocks[1]] } };
+  assert.equal(render(noText).props.node, noText);
+  const onlyText = { data: { ...data, blocks: [blocks[0]] } };
+  assert.equal(render(onlyText).children[0], null);
+});
 
 test('Client waits for the official keyed occupant and stops observing its own winning entry', async () => {
   const { entries, listeners, notify, flush, ctx, slotEffect, cleanups } = await harness();

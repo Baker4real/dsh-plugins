@@ -169,16 +169,21 @@ export class SourceNavigator {
     const text = await this.text(await this.target(directory, localPath(file)));
     const matches = [];
     let cursor = offset;
+    // Cursors are absolute UTF-16 offsets, even when a page starts mid-line.
+    let line = 1, lineStart = 0, newline = text.indexOf('\n');
     let nextOffset = null;
     while (cursor <= text.length) {
       const at = text.indexOf(needle, cursor);
       if (at === -1) break;
       if (matches.length === maxMatches) { nextOffset = at; break; }
-      const before = text.slice(0, at);
-      const newline = before.lastIndexOf('\n');
+      while (newline !== -1 && newline < at) {
+        line++;
+        lineStart = newline + 1;
+        newline = text.indexOf('\n', lineStart);
+      }
       const start = Math.max(0, at - contextChars);
       const end = Math.min(text.length, at + needle.length + contextChars);
-      matches.push({ offset: at, line: before.split('\n').length, column: at - newline, start, end, text: text.slice(start, end) });
+      matches.push({ offset: at, line, column: at - lineStart + 1, start, end, text: text.slice(start, end) });
       cursor = at + Math.max(1, needle.length);
     }
     const result = boundedRows({ packageName, file, needle, offset, nextOffset, sourceChars: text.length }, 'matches', matches, maxBytes);

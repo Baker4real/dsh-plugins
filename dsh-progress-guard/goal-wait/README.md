@@ -93,11 +93,13 @@ Agent 先向用户说清剩余的一个人工动作，再读取当前目标，�
 
 默认报告列出失败阶段、测试名、源文件行号与简短错误。需要完整测试输出时，传 `--report` 并指定父目录已存在的 D 盘 JSON 文件。可用 `--runtime` 指定现有 Electron exe，`--dsh-root` 指定对应安装的 DSH 根。检查以 Electron Node 模式加载官方依赖。
 
-检查覆盖分发资源、语法、真实工具与会话运行时、输入授权、回执、单次恢复和持久状态重放。模型使用本地确定性 adapter，不访问外部模型，也不修改现有 profile。
+检查覆盖 distribution closure、patch/locale/icon、所有 JS 语法、当前工具 schema compiler、官方 AgentLoop + native tool pipeline、预先启动并冻结 nonce 的生产者原子成功回执、官方 Goal/Session/round driver、官方 JSONL 写入重开，以及人工/子代理权限、nonce 重放拒绝、单次恢复、revision 漂移、重载卸载、checkpoint 竞态、回执超时去重和输入边界。模型边界使用本地确定性 adapter，未向外部模型发送请求。测试写入自身 `D:/Codex/evidence/dsh-goal-wait-20261110/`，不使用现有 profile 数据。
 
 检查默认桌面安装时，先从本机补丁清单读取 `chat-final-reply-visibility` 的定义。宿主版本及 `app.asar` 的 SHA-256 与登记匹配后，再运行 `local-chat-patch-tests`，验证原回复折叠行为与 `data-chat-final-response` 标记。登记缺失、补丁待重放或归档漂移会使检查失败。
 
 `--dsh-root` 或 `DSH_GOAL_WAIT_DSH_ROOT` 指向其他宿主时，检查报告 `localChatPatch: not-checked`。显式设置 `DSH_GOAL_WAIT_CHAT_PACKAGE` 指向待验的 `@deepseek-ai/dsh-client-ui-chat` 包目录时，运行同一组能力测试，报告 `localChatPatch: explicit-package`。
+
+使用 `0.2.2-rc.5` 的「仅最终回复」时，即使过程折叠了原回复，也能在回合底部看到待办。展开过程或使用保留原回复的 ASAR 补丁时，原回复可与待办同时显示。
 
 ### 显式跨包安装器联调
 
