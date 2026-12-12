@@ -1,7 +1,17 @@
 import { mkdir, writeFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+import { verifyObservation } from "./ui-observation.mjs";
 
 const proxy = process.env.WEB_ACCESS_PROXY ?? "http://localhost:3456";
-const targetUrl = process.argv[2] ?? "http://127.0.0.1:10366/";
+const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+  scope: { type: "string" }, thresholdK: { type: "string" }, dialog: { type: "boolean" },
+} });
+if (positionals.length !== 1) throw new Error("Pass the exact connected page origin and path");
+const url = new URL(positionals[0]);
+if (url.username || url.password || url.search || url.hash || !["http:", "https:", "dsh-app:"].includes(url.protocol)) {
+  throw new Error("Use only the connected page origin and path");
+}
+const targetUrl = url.href;
 const timeoutMs = 20_000;
 const resultPath = "D:/agents/run-evidence/dsh-compaction-256k/ui-smoke-result.json";
 
@@ -11,24 +21,33 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(10_000),
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`web-access ${path}: HTTP ${response.status}: ${text.slice(0, 500)}`);
+  if (!response.ok) throw new Error(`web-access: HTTP ${response.status}`);
   return text.length === 0 ? null : JSON.parse(text);
 }
 
 const expression = `(() => {
-  const element = document.querySelector('[data-compaction-remaining]');
-  const page = {
-    title: document.title,
-    readyState: document.readyState,
-    bodyText: element === null ? (document.body?.innerText.slice(0, 500) ?? '') : undefined,
+  const visible = node => {
+    if (!node?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = node.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
   };
-  if (element === null) return { ...page, meter: null };
-  const clone = element.cloneNode(true);
-  clone.querySelectorAll('style').forEach((style) => style.remove());
+  const matches = [...document.querySelectorAll("button[data-compaction-remaining][aria-haspopup=dialog]")].filter(visible);
+  if (matches.length !== 1) return { meter: null };
+  const element = matches[0];
+  const editor = element.nextElementSibling?.querySelector("[data-compaction-editor=session]");
+  const buttons = [...(editor?.querySelectorAll(".dsh-compaction-actions button") ?? [])];
+  const input = editor?.querySelector("[data-compaction-input]");
   return {
-    ...page,
+    dialog: editor ? {
+      visible: visible(editor) && visible(input) && buttons.length === 2 && buttons.every(visible),
+      mode: editor.querySelector("input[type=radio]:checked")?.value,
+      value: input?.value,
+      sameRow: buttons.length === 2 && Math.abs(buttons[0].getBoundingClientRect().top - buttons[1].getBoundingClientRect().top) <= 1,
+    } : null,
     meter: {
-      text: clone.textContent?.trim() ?? '',
+      visible: true, text: element.innerText.trim(),
+      budget: element.dataset.compactionBudget, scope: element.dataset.compactionScope,
+      configured: element.dataset.compactionConfigured,
       remaining: element.getAttribute('data-compaction-remaining'),
       threshold: element.getAttribute('data-compaction-threshold'),
       title: element.getAttribute('title') ?? '',
@@ -36,34 +55,19 @@ const expression = `(() => {
   };
 })()`;
 
-function validateMeter(meter) {
-  if (meter === null) return false;
-  const remaining = Number(meter.remaining);
-  const threshold = Number(meter.threshold);
-  return Number.isInteger(remaining) && remaining >= 0 && remaining <= 100
-    && Number.isInteger(threshold) && threshold > 0
-    && meter.text.includes(`${remaining}%`)
-    && meter.title.length > 0;
-}
-
-let targetId;
-let openedByUs = false;
 let result;
 try {
   const health = await request("/health");
   if (health.connected !== true) throw new Error("web-access proxy has no connected browser");
   const targets = await request("/targets");
-  const origin = new URL(targetUrl).origin;
-  const existing = targets.find((target) => {
-    try { return new URL(target.url).origin === origin; } catch { return false; }
+  const pages = targets.filter((target) => {
+    try {
+      const candidate = new URL(target.url);
+      return candidate.protocol === url.protocol && candidate.host === url.host && candidate.pathname === url.pathname;
+    } catch { return false; }
   });
-  if (existing !== undefined) {
-    targetId = existing.targetId;
-  } else {
-    const opened = await request("/new", { method: "POST", body: targetUrl });
-    targetId = opened.targetId;
-    openedByUs = true;
-  }
+  if (pages.length !== 1) throw new Error("Expected exactly one connected page at the requested path");
+  const { targetId } = pages[0];
   const deadline = Date.now() + timeoutMs;
   let observation;
   do {
@@ -71,23 +75,17 @@ try {
       method: "POST",
       body: expression,
     });
-    if (evaluated.error !== undefined) throw new Error(`UI eval failed: ${evaluated.error}`);
+    if (evaluated.error !== undefined) throw new Error("UI observation failed");
     observation = evaluated.value;
-    if (validateMeter(observation?.meter)) break;
-    if (observation?.bodyText?.includes("dsh web authentication required")) break;
+    if (verifyObservation(observation, values)) break;
     await new Promise((resolve) => setTimeout(resolve, 500));
   } while (Date.now() < deadline);
 
   result = {
-    status: validateMeter(observation?.meter) ? "pass" : "fail",
-    scope: "client-dom",
+    status: verifyObservation(observation, values) ? "pass" : "fail",
+    scope: values.dialog ? "client-dialog-layout" : "client-meter",
     targetUrl,
-    reusedExistingPage: !openedByUs,
-    page: {
-      title: observation?.title,
-      readyState: observation?.readyState,
-      bodyText: observation?.bodyText,
-    },
+    ...(values.dialog ? { dialog: observation?.dialog ?? null } : {}),
     meter: observation?.meter ?? null,
   };
 } catch (error) {
@@ -97,18 +95,6 @@ try {
     targetUrl,
     error: error instanceof Error ? error.message : String(error),
   };
-} finally {
-  if (targetId !== undefined && openedByUs) {
-    try {
-      await request(`/close?target=${encodeURIComponent(targetId)}`);
-    } catch (error) {
-      result = {
-        ...result,
-        status: "fail",
-        cleanupError: error instanceof Error ? error.message : String(error),
-      };
-    }
-  }
 }
 
 await mkdir("D:/agents/run-evidence/dsh-compaction-256k", { recursive: true });

@@ -23,6 +23,8 @@ function verifySources(sources) {
 }
 
 const host = `- insert:
+    - id: compaction-threshold
+      name: "@local/dsh-compaction-256k/settings"
     - id: preset-inspect-256k
       name: "@local/dsh-compaction-256k/preset-inspect"
     - id: source-inspect-256k

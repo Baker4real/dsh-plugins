@@ -17,5 +17,5 @@ export function pressureBudget(config, target, contextWindow, output = 0) {
   const requested = retention.retainTokens ?? Math.floor(messages * ratio);
   // Only repair a conflict introduced by the local cap, never a pre-existing official error.
   const scaled = implicit && requested < official && requested >= effective ? Math.floor(effective * ratio) : undefined;
-  return { settings, effective, scaled, valid: effective > 0 && (scaled ?? requested) < effective };
+  return { settings, official, effective, scaled, valid: effective > 0 && (scaled ?? requested) < effective };
 }

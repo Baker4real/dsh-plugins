@@ -13,11 +13,11 @@ function flattenRows(rows, found = []) {
   return found;
 }
 
-// The loaded cordis preset definition carries the value from ../cordis.patch.yml; the smoke checks that the
-// running engine and the session projection both use it, so the threshold is written down in one place only.
-function declaredThresholdTokens(ctx) {
+// Compare the running engine and projection against the profile or preset fallback.
+function declaredThresholdTokens(ctx, sessionId) {
   const plugins = ctx.agentPresets.definitions.get("cordis")?.config.plugins;
-  return flattenRows(plugins).find((row) => row.name === ENGINE_PACKAGE)?.config?.thresholdTokens ?? null;
+  return ctx.get("compactionThreshold")?.tokens(sessionId)
+    ?? flattenRows(plugins).find((row) => row.name === ENGINE_PACKAGE)?.config?.thresholdTokens ?? null;
 }
 
 async function verifyCompactInspect(ctx, agent) {
@@ -73,15 +73,15 @@ export async function apply(ctx) {
     const pluginManagerFiltered = Object.hasOwn(parameters, "name") && Object.hasOwn(parameters, "summary");
     const compactionSettings = ctx.sessionProjections.snapshot(handle.agent.session).values.compactionSettings ?? null;
     const compactInspect = await verifyCompactInspect(ctx, handle.agent);
-    const declaredThreshold = declaredThresholdTokens(ctx);
-    const currentEngine = engine?.pressureConfig?.thresholdTokens === declaredThreshold;
-    const currentMeter = Object.hasOwn(compactionSettings ?? {}, "effectiveThresholdTokens");
+    const declaredThreshold = declaredThresholdTokens(ctx, sessionId);
+    const currentEngine = engine?.thresholdFor?.(sessionId) === declaredThreshold;
+    const currentMeter = typeof compactionSettings?.sessionKey === "string";
     result = {
       status: engineClass === "ConfigurableThresholdCompactionEngine"
         && preset === "cordis"
         && Number.isInteger(declaredThreshold)
         && currentEngine && currentMeter
-        && engine?.thresholdTokens === declaredThreshold
+        && engine?.thresholdFor(sessionId) === declaredThreshold
         && engine?.config.headroomTokens === 65536
         && engine?.config.retainRatio === 0.16
         && engine?.config.compactionRetries === 1
@@ -96,7 +96,7 @@ export async function apply(ctx) {
       currentMeter,
       automaticCompaction: engine?.config.auto ?? null,
       declaredThresholdTokens: declaredThreshold,
-      thresholdTokens: engine?.thresholdTokens ?? null,
+      thresholdTokens: engine?.thresholdFor?.(sessionId) ?? null,
       compactionSettings,
       compactInspect,
       officialPolicy: {

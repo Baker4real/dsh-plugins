@@ -3,6 +3,7 @@ import { builtinModules } from 'node:module';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import './sync-inspect.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ignored = new Set(['node_modules', '.git', '.scratch', '.cache', '.okf-cache', '.dsh-plugin-smoke', '.dsh-graph', 'run-evidence']);

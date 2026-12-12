@@ -63,6 +63,16 @@ test('Slot discovery is flat, bounded and paginates the exact subtree without wi
   assert.equal(providers.nextOffset, 1);
 });
 
+test('DevTools retains the declared parent but not the scope of a selected nested Slot', async () => {
+  const data = { trees: [{ type: 'slot', name: 'parent', children: [
+    { type: 'factory', name: 'target', scope: 'session', children: [] },
+    { type: 'slot', name: 'other', children: [] },
+  ] }] };
+  const lens = new InspectionLens({ query: async () => data });
+  const result = await lens.slots({ root: 'factory:target' }, { agent: {} });
+  assert.deepEqual(result.nodes, [{ type: 'factory', name: 'target', parent: 'parent', childrenCount: 0, occupantsCount: 0 }]);
+});
+
 test('a factory root cannot select a same-named Slot', () => {
   const data = { trees: [{ type: 'slot', name: 'known', children: [] }] };
   assert.deepEqual(slotNodes(data, 'factory:known'), []);

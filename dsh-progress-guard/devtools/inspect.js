@@ -1,61 +1,14 @@
+import { budget, page, serviceRow, signatureName, slotNodes, slotRow, textBytes } from './inspect-core.js';
+export { budget, page, signatureName, slotNodes };
+
 const TTL_MS = 30_000;
-const textBytes = value => Buffer.byteLength(JSON.stringify(value, null, 2), 'utf8');
-export function budget(input) {
-  const value = input.maxBytes ?? 6000;
-  if (!Number.isInteger(value) || value < 800 || value > 16000) throw new Error('maxBytes must be an integer from 800 to 16000');
-  return value;
-}
 function platformOf(input) {
   const value = input.platform ?? 'host';
   if (!['host', 'client'].includes(value)) throw new Error('platform must be host or client');
   return value;
 }
-export function signatureName(signature) {
-  const plain = signature.trim().replace(/^(?:@[A-Za-z_$][\w$]*(?:\([^)]*\))?\s*)+/u, '').replace(/^(?:(?:declare|abstract|public|protected|readonly|async|static)\s+)+/u, '').replace(/^\*\s*/u, '');
-  return /^(?:get\s+|set\s+)?([A-Za-z_$][\w$]*)/u.exec(plain)?.[1] ?? plain;
-}
 function clipped(value, max = 500) {
   return typeof value === 'string' && value.length > max ? `${value.slice(0, max)}…` : value;
-}
-export function page(base, key, values, input = {}) {
-  const maxBytes = budget(input);
-  const offset = input.offset ?? 0;
-  const limit = input.limit ?? 20;
-  if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('offset must be nonnegative and limit must be from 1 to 100');
-  const result = { ...base, [key]: [], total: values.length, offset, nextOffset: null, truncated: false };
-  for (const value of values.slice(offset, offset + limit)) {
-    result[key].push(value);
-    result.nextOffset = offset + result[key].length < values.length ? offset + result[key].length : null;
-    result.truncated = result.nextOffset !== null;
-    if (textBytes(result) > maxBytes - 256) { result[key].pop(); break; }
-  }
-  if ((result[key].length === 0 && offset < values.length) || textBytes(result) > maxBytes - 256) return { error: { code: 'BUDGET_TOO_SMALL', message: 'Increase maxBytes or select a narrower root, provider, or method.' }, maxBytes };
-  result.nextOffset = offset + result[key].length < values.length ? offset + result[key].length : null;
-  result.truncated = result.nextOffset !== null;
-  return result;
-}
-
-/** A flat pre-order directory; never echo catalogs, props, occupant payloads or nested trees. */
-export function slotNodes(data, root) {
-  const nodes = [];
-  const pending = [...(data.trees ?? [])].reverse().map(node => ({ node, parent: null }));
-  let selected;
-  while (pending.length) {
-    const item = pending.pop();
-    nodes.push(item);
-    if ((root === item.node.name && item.node.type === 'slot') || (item.node.type === 'factory' && root === `factory:${item.node.name}`)) selected = item;
-    for (const child of [...(item.node.children ?? [])].reverse()) pending.push({ node: child, parent: item.node.name });
-  }
-  if (root === undefined) return nodes;
-  if (!selected) return [];
-  const result = [];
-  const visit = [selected];
-  while (visit.length) {
-    const item = visit.pop();
-    result.push(item);
-    for (const child of [...(item.node.children ?? [])].reverse()) visit.push({ node: child, parent: item.node.name });
-  }
-  return result;
 }
 
 /** Cache a requesting Agent's readonly contract snapshots; never share scoped data across Agents. */
@@ -84,7 +37,7 @@ export class InspectionLens {
   async services(input = {}, context) {
     const platform = platformOf(input);
     const { data, cacheHit, ageMs } = await this.load(platform, undefined, input, context);
-    return page({ platform, cache: { hit: cacheHit, ageMs, ttlMs: TTL_MS } }, 'services', (data.services ?? []).map(row => ({ key: row.key, methods: [...new Set((row.methods ?? []).map(method => signatureName(method.signature)))] })), input);
+    return page({ platform, cache: { hit: cacheHit, ageMs, ttlMs: TTL_MS } }, 'services', data.services ?? [], input, { project: serviceRow });
   }
   async method(input, context) {
     const maxBytes = budget(input);
@@ -128,8 +81,8 @@ export class InspectionLens {
     context.signal?.throwIfAborted();
     const data = await this.query('client', 'Slots', 'listSubTree', input.root === undefined ? {} : { root: input.root }, context.agent, context.signal);
     context.signal?.throwIfAborted();
-    const rows = slotNodes(data, input.root).map(({ node, parent }) => ({ type: node.type, name: node.name, parent, ...(node.kind === undefined ? {} : { kind: node.kind }), childrenCount: node.children?.length ?? 0, occupantsCount: node.occupants?.length ?? 0 }));
-    return page({ root: input.root ?? null, omitted: ['catalogs', 'occupants', 'nested trees'], sourceNavigation: 'SourceNav.slot' }, 'nodes', rows, input);
+    const rows = slotNodes(data, input.root);
+    return page({ root: input.root ?? null, omitted: ['catalogs', 'occupants', 'nested trees'], sourceNavigation: 'SourceNav.slot' }, 'nodes', rows, input, { project: slotRow });
   }
   providers(manifests, input = {}) {
     if (input.platform !== undefined) platformOf(input);

@@ -1,4 +1,6 @@
 - insert:
+    - id: compaction-threshold
+      name: "@local/dsh-compaction-256k/settings"
     - id: preset-inspect-256k
       name: "@local/dsh-compaction-256k/preset-inspect"
     - id: source-inspect-256k
@@ -76,7 +78,7 @@
           - id: compaction-basic
             name: "@local/dsh-compaction-256k"
             config:
-              thresholdTokens: 466944
+              thresholdTokens: 262144
           - id: command-compact
             name: "@deepseek-ai/dsh-command-compact"
           - id: tool-result-pruner
@@ -193,7 +195,7 @@
           - id: compaction-basic
             name: "@local/dsh-compaction-256k"
             config:
-              thresholdTokens: 466944
+              thresholdTokens: 262144
           - id: command-compact
             name: "@deepseek-ai/dsh-command-compact"
           - id: tool-result-pruner
@@ -280,7 +282,7 @@
           - id: compaction-basic
             name: "@local/dsh-compaction-256k"
             config:
-              thresholdTokens: 466944
+              thresholdTokens: 262144
           - id: command-compact
             name: "@deepseek-ai/dsh-command-compact"
       - id: persistent-shell
@@ -388,7 +390,7 @@
           - id: compaction-basic
             name: "@local/dsh-compaction-256k"
             config:
-              thresholdTokens: 466944
+              thresholdTokens: 262144
           - id: command-compact
             name: "@deepseek-ai/dsh-command-compact"
           - id: tool-result-pruner

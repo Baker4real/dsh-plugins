@@ -4,6 +4,51 @@ import { apply, compactInspection } from '../compact-inspect.js';
 
 const bytes = value => Buffer.byteLength(JSON.stringify(value, null, 2), 'utf8');
 
+test('catalog paging limits projection to the requested window and measures the whole envelope in batches', () => {
+  let renders = 0, reads = 0;
+  const services = Array.from({ length: 250 }, (_, i) => ({ key: `service-${i}`, get methods() { reads++; return []; } }));
+  const result = compactInspection('Service', 'listService', { mode: 'catalog', services },
+    { maxBytes: 16000, offset: 50, limit: 100 }, data => { renders++; return { data }; });
+  assert.equal(result.services.length, 100);
+  assert.equal(result.services[0].key, 'service-50');
+  assert.equal(result.nextOffset, 150);
+  assert.equal(result.total, 250);
+  assert.ok(reads <= 100, `projected ${reads} services for one page`);
+  assert.ok(renders <= 16, `measured ${renders} complete envelopes`);
+});
+
+test('multibyte pages exhaust the catalog without gaps and count the entire wire envelope', () => {
+  const services = Array.from({ length: 101 }, (_, i) => ({ key: `${i}-` + '\u4e2d'.repeat(i % 17), methods: [] }));
+  const data = { mode: 'catalog', services };
+  const envelope = value => ({ platform: 'host', provider: 'Service', method: 'listService', data: value });
+  for (const maxBytes of [800, 2048, 6000, 16000]) {
+    const seen = [];
+    let offset = 0;
+    do {
+      const getPage = budget => compactInspection('Service', 'listService', data, { offset, limit: 100, maxBytes: budget }, envelope);
+      let result = getPage(maxBytes);
+      let budget = maxBytes;
+      if (result.error) {
+        assert.equal(result.error.code, 'BUDGET_TOO_SMALL');
+        assert.equal(maxBytes, 800);
+        assert.ok(bytes(envelope(result)) <= maxBytes - 256);
+        const one = compactInspection('Service', 'listService', data, { offset, limit: 1, maxBytes: 2048 }, envelope);
+        budget = bytes(envelope(one)) + 256;
+        assert.ok(budget > maxBytes);
+        assert.equal(getPage(budget - 1).error.code, 'BUDGET_TOO_SMALL');
+        result = getPage(budget);
+        assert.deepEqual(result, one);
+      }
+      assert.ok(bytes(envelope(result)) <= budget - 256);
+      assert.ok(result.services.length > 0);
+      seen.push(...result.services);
+      assert.equal(result.nextOffset, seen.length < services.length ? seen.length : null);
+      offset = result.nextOffset;
+    } while (offset !== null);
+    assert.deepEqual(seen, services);
+  }
+});
+
 test('Service discovery keeps names and explicitly omits wide contracts even for an exact service', () => {
   for (const mode of ['catalog', 'service']) {
     const service = { key: 'llm', access: { secret: 'WIDE_ACCESS' }, methods: [{ signature: 'async call(): Promise<void>', description: 'WIDE_DESCRIPTION' }] };
@@ -50,10 +95,13 @@ test('an exact Slot root filters an upstream response that still includes unrela
   const output = compactInspection('Slots', 'listSubTree', {
     trees: [
       { type: 'slot', name: 'unrelated', children: [] },
-      { type: 'slot', name: 'parent', children: [{ type: 'slot', name: 'wanted', children: [{ type: 'slot', name: 'wanted.child', children: [] }] }] },
+      { type: 'slot', name: 'parent', children: [{ type: 'slot', name: 'wanted', scope: 'session', children: [{ type: 'slot', name: 'wanted.child', children: [] }] }] },
     ],
   }, { input: { root: 'wanted' } });
   assert.deepEqual(output.nodes.map(row => row.name), ['wanted', 'wanted.child']);
+  assert.equal(output.nodes[0].parent, null);
+  assert.equal(output.nodes[0].scope, 'session');
+  assert.equal(output.nodes[1].parent, 'wanted');
 });
 
 test('the compact tool preserves read-only dispatch and enforces its budget on the complete rendered result', async () => {

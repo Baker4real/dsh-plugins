@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { pressureBudget } from "./budget.js";
+import { DEFAULT_THRESHOLD_TOKENS, pressureBudget } from "./budget.js";
 
 const ENGINE_PACKAGE = "@local/dsh-compaction-256k";
 
 const stateSchema = z.object({
+  sessionId: z.string(),
   preset: z.string(),
   provider: z.string().optional(),
   model: z.string().optional(),
@@ -13,10 +14,13 @@ const stateSchema = z.object({
 
 const viewSchema = z.object({
   auto: z.boolean(),
+  sessionKey: z.string().optional(),
   thresholdTokens: z.number().int().min(1).optional(),
   thresholdRatio: z.number().optional(),
   headroomTokens: z.number().int().min(0).optional(),
   effectiveThresholdTokens: z.number().int().min(1).nullable().optional(),
+  officialThresholdTokens: z.number().int().min(1).optional(),
+  presetThresholdTokens: z.number().int().min(1).optional(),
 });
 
 function flattenRows(rows, found = []) {
@@ -40,11 +44,11 @@ function engineConfig(ctx, preset = "standard") {
 export function createCompactionSettingsProjection(ctx) {
   return {
     key: "compactionSettings",
-    // v1 persisted installation settings. Replay the log once to recover only session facts.
-    stateVersion: 2,
+    // v2 omitted session identity. Replay once; thresholds remain live settings.
+    stateVersion: 3,
     stateSchema,
     init(header) {
-      return { preset: header.agentPreset ?? "standard" };
+      return { sessionId: header.id, preset: header.agentPreset ?? "standard" };
     },
     apply(state, event) {
       if (event.type === "request/context") {
@@ -59,7 +63,7 @@ export function createCompactionSettingsProjection(ctx) {
       const { provider, model, maxTokens } = event.data.header.config;
       const sameRoute = provider === state.provider && model === state.model;
       if (sameRoute && maxTokens === state.maxTokens) return state;
-      const next = { preset: state.preset, provider, model };
+      const next = { sessionId: state.sessionId, preset: state.preset, provider, model };
       if (maxTokens !== undefined) next.maxTokens = maxTokens;
       if (sameRoute && state.contextWindow !== undefined) next.contextWindow = state.contextWindow;
       return next;
@@ -69,8 +73,18 @@ export function createCompactionSettingsProjection(ctx) {
       view(state) {
         const config = engineConfig(ctx, state.preset);
         if (config === undefined || config.auto === false) return { auto: false };
-        const { settings, effective, valid } = pressureBudget(config, state, state.contextWindow, state.maxTokens);
-        return { auto: true, ...settings, effectiveThresholdTokens: valid ? effective : null };
+        const presetThresholdTokens = config.thresholdTokens ?? DEFAULT_THRESHOLD_TOKENS;
+        const service = ctx.get("compactionThreshold");
+        const sessionKey = service?.sessionKey?.(state.sessionId);
+        const thresholdTokens = service?.tokens(state.sessionId) ?? presetThresholdTokens;
+        const { settings, official, effective, valid } = pressureBudget(
+          { ...config, thresholdTokens }, state, state.contextWindow, state.maxTokens,
+        );
+        const view = { auto: true, ...settings, presetThresholdTokens, ...(sessionKey ? { sessionKey } : {}) };
+        if (!valid) return { ...view, effectiveThresholdTokens: null };
+        // A settings edit does not append a Session event. Supply the unchanged
+        // model ceiling so the dock can reprice even an idle session immediately.
+        return { ...view, effectiveThresholdTokens: effective, officialThresholdTokens: official };
       },
       summary: false,
     },

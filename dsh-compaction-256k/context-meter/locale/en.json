@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Compaction remaining meter",
-    "description": "Shows remaining automatic-compaction capacity using the current request output limit."
+    "description": "Click the remaining meter to set a session limit or follow the global threshold in Configurable threshold compaction."
   }
 }

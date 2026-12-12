@@ -19,51 +19,73 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
       }
     }
     super(ctx, officialConfig);
-    this.thresholdTokens = thresholdTokens;
+    this.presetThreshold = thresholdTokens;
     // Resolved defaults alone cannot distinguish an explicit retainRatio of 0.16.
-    this.pressureConfig = Object.freeze({ ...this.config, thresholdTokens, retainRatio: officialConfig.retainRatio });
+    this.pressureDefaults = Object.freeze({ ...this.config, retainRatio: officialConfig.retainRatio });
+  }
+
+  get thresholdTokens() {
+    return this.thresholdFor();
+  }
+
+  thresholdFor(sessionId) {
+    return this.ctx.get("compactionThreshold")?.tokens(sessionId) ?? this.presetThreshold;
   }
 
   async compactPressure(agent, header, signal, requireBelowThreshold) {
+    signal?.throwIfAborted();
     const target = header.config;
-    const info = await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal);
-    const contextWindow = info.context?.contextWindow;
-    if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
-      return super.compactPressure(agent, header, signal, requireBelowThreshold);
-    }
+    const { provider, model } = target;
+    const ctx = this.ctx;
+    const info = await ctx.llm.resolveModelInfo(provider, model, signal);
+    signal?.throwIfAborted();
 
-    const { settings, scaled } = pressureBudget(this.pressureConfig, target, contextWindow, target.maxTokens ?? info.defaultMaxTokens);
+    // Only the official pressure calculation sees this snapshot. Summary generation
+    // runs on the real engine, and concurrent checks never share or modify services.
+    const pressureContext = {
+      tokenMeter: ctx.tokenMeter,
+      get: ctx.get.bind(ctx),
+      llm: {
+        resolveModelInfo(route, name, abort) {
+          abort?.throwIfAborted();
+          if (route === provider && name === model && abort === signal) return info;
+          return ctx.llm.resolveModelInfo(route, name, abort);
+        },
+      },
+    };
+    const view = Object.create(this, {
+      ctx: { value: pressureContext },
+      config: { value: this.pressurePolicy(agent.session.id, target, info) },
+      compactRegion: { value: this.compactRegion.bind(this) },
+    });
+    return super.compactPressure.call(view, agent, header, signal, requireBelowThreshold);
+  }
+
+  pressurePolicy(sessionId, target, info) {
+    const contextWindow = info.context?.contextWindow;
+    if (!Number.isInteger(contextWindow) || contextWindow <= 0) return this.config;
+
+    const thresholdTokens = this.thresholdFor(sessionId);
+    const { settings, scaled } = pressureBudget({ ...this.pressureDefaults, thresholdTokens }, target,
+      contextWindow, target.maxTokens ?? info.defaultMaxTokens);
     const officialThresholdRatio = settings.thresholdRatio;
 
     // The official engine applies its output reservation, headroom, retention,
     // pruning, range selection, and retry policy after resolving this ratio.
     const thresholdRatio = Math.min(
       officialThresholdRatio,
-      (this.thresholdTokens + 0.5) / contextWindow,
+      (settings.thresholdTokens + 0.5) / contextWindow,
     );
-    if (thresholdRatio === officialThresholdRatio && scaled === undefined) {
-      return super.compactPressure(agent, header, signal, requireBelowThreshold);
-    }
-
-    const view = Object.create(this);
-    Object.defineProperty(view, "config", {
-      value: {
-        ...this.config,
-        ...(scaled === undefined ? {} : { retainTokens: scaled }),
-        thresholdRatio,
-        modelPolicies: this.config.modelPolicies.map((policy) => (
-          policy.provider === target.provider && policy.model === target.model
-            ? { ...policy, thresholdRatio }
-            : policy
-        )),
-      },
-    });
-    return BasicCompactionEngine.prototype.compactPressure.call(
-      view,
-      agent,
-      header,
-      signal,
-      requireBelowThreshold,
-    );
+    if (thresholdRatio === officialThresholdRatio && scaled === undefined) return this.config;
+    return {
+      ...this.config,
+      ...(scaled === undefined ? {} : { retainTokens: scaled }),
+      thresholdRatio,
+      modelPolicies: this.config.modelPolicies.map((policy) => (
+        policy.provider === target.provider && policy.model === target.model
+          ? { ...policy, thresholdRatio }
+          : policy
+      )),
+    };
   }
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import ConfigurableThresholdCompactionEngine from "../index.js";
 import { BasicCompactionEngine } from "@deepseek-ai/dsh-compaction-basic";
+import { Context } from "@deepseek-ai/cordis";
 
 function fixture(contextWindow, totalTokens, config = {}, EngineClass = ConfigurableThresholdCompactionEngine) {
   const measurement = {
@@ -44,6 +45,36 @@ function fixture(contextWindow, totalTokens, config = {}, EngineClass = Configur
   };
 }
 
+test("each pressure check resolves its exact route once, including switches and missing capacity", async () => {
+  const f = fixture(0, 200);
+  const calls = [];
+  const controller = new AbortController();
+  const windows = new Map([["small", 262_144], ["large", 1_048_576]]);
+  f.ctx.llm.resolveModelInfo = async (provider, model, signal) => {
+    assert.equal(signal, controller.signal);
+    calls.push([provider, model]);
+    return windows.has(model) ? { context: { contextWindow: windows.get(model) } } : {};
+  };
+  const check = (model, switching) => f.engine.compactPressure(f.agent,
+    { config: { ...f.header.config, model } }, controller.signal, switching);
+  assert.deepEqual(await Promise.all([check("small", false), check("large", true)]), [null, null]);
+  assert.equal(await check("large", false), null);
+  await assert.rejects(check("unknown", true), /no context capacity/);
+  assert.deepEqual(calls, [["test", "small"], ["test", "large"], ["test", "large"], ["test", "unknown"]]);
+});
+
+test("cancellation during model lookup prevents pruning or compaction even if the adapter resolves", async () => {
+  const f = fixture(0, 300_000);
+  const controller = new AbortController();
+  f.ctx.llm.resolveModelInfo = async () => {
+    controller.abort();
+    return { context: { contextWindow: 1_048_576 } };
+  };
+  f.ctx.get = name => name === "toolResultPruner" ? { pruneSession: () => assert.fail("pruned after abort") } : undefined;
+  await assert.rejects(f.engine.compactPressure(f.agent, f.header, controller.signal, false), { name: "AbortError" });
+  assert.equal(f.compactCalls(), 0);
+});
+
 test("262,143 tokens stays below the default trigger on 500K and 1M windows", async (t) => {
   for (const contextWindow of [500_000, 1_048_576]) {
     await t.test(String(contextWindow), async () => {
@@ -74,6 +105,60 @@ test("thresholdTokens configures an absolute trigger without replacing the offic
   const result = await reached.engine.compactPressure(reached.agent, reached.header, new AbortController().signal, false);
   assert.deepEqual(result, { shadowedSeqs: [0] });
   assert.equal(reached.compactCalls(), 1);
+});
+
+test("a profile edit changes the next pressure check on a running engine and clearing restores 256K", async t => {
+  const host = new Context();
+  t.after(() => host.fiber.dispose());
+  const f = fixture(1_048_576, 131_072, { thresholdTokens: 262_144, retainTokens: undefined });
+  f.ctx.get = name => host.get(name);
+  const check = () => f.engine.compactPressure(f.agent, f.header, AbortSignal.timeout(1000), false);
+  assert.equal(await check(), null);
+  const settings = await host.plugin(await import("../settings.js"), {});
+  await settings.update({ thresholdK: 128 });
+  assert.equal(f.engine.thresholdTokens, 131_072);
+  f.measurement.totalTokens = 131_071;
+  assert.equal(await check(), null);
+  f.measurement.totalTokens = 131_072;
+  f.measurement.nodes[0].tokens = 100_000;
+  f.measurement.nodes[1].tokens = 31_072;
+  await check();
+  assert.deepEqual(f.ranges, [[0, 0]]);
+  await settings.update({ thresholdK: 456 });
+  assert.equal(f.engine.thresholdTokens, 466_944);
+  await settings.update({});
+  assert.equal(f.engine.thresholdTokens, 262_144);
+  await settings.update({ thresholdK: null });
+  assert.equal(f.engine.thresholdTokens, 262_144);
+  for (const thresholdK of [0, -5, 1.5, "128", Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => settings.resolveConfig({ thresholdK }), /thresholdK/);
+  }
+});
+
+test("one session can pin a threshold without affecting another session on the same engine", async t => {
+  const host = new Context();
+  t.after(() => host.fiber.dispose());
+  const settings = await host.plugin(await import("../settings.js"), { thresholdK: 256 });
+  const f = fixture(1_048_576, 0);
+  f.ctx.get = name => host.get(name);
+  const check = async (id, totalTokens) => {
+    f.measurement.totalTokens = totalTokens;
+    const agent = { session: { ...f.session, id } };
+    return f.engine.compactPressure(agent, f.header, AbortSignal.timeout(1000), false);
+  };
+  const key = host.get("compactionThreshold").sessionKey("alpha");
+  const sessionThresholds = { [key]: 128 };
+  await settings.update({ thresholdK: 256, sessionThresholds });
+  assert.equal(await check("alpha", 131_071), null);
+  assert.deepEqual(await check("alpha", 131_072), { shadowedSeqs: [0] });
+  assert.equal(await check("beta", 131_072), null);
+  await settings.update({ thresholdK: 384, sessionThresholds });
+  assert.equal(await check("beta", 262_144), null);
+  assert.deepEqual(await check("alpha", 131_072), { shadowedSeqs: [0] });
+  await settings.update({ thresholdK: 384 });
+  assert.equal(await check("alpha", 131_072), null);
+  assert.deepEqual(await check("alpha", 393_216), { shadowedSeqs: [0] });
+  assert.throws(() => settings.resolveConfig({ sessionThresholds: { [key]: -1 } }), /sessionThresholds/);
 });
 
 test("128K on a 1M model adapts only implicit retention during pressure and model switches", async () => {

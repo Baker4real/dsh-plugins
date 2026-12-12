@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundles, root } from './compat-matrix.mjs';
-import { verifyWorkspace } from './compat-inputs.mjs';
+import { rejectCompileCache, verifyWorkspace } from './compat-inputs.mjs';
 
 function stagedFiles() {
   // Keep deletions; a rename across package boundaries must select BOTH packages.
@@ -11,7 +11,14 @@ function stagedFiles() {
     encoding: 'utf8',
     windowsHide: true,
   });
-  return out.split('\0').filter(Boolean);
+  const paths = out.split('\0').filter(Boolean);
+  // A staged cache may no longer exist on disk. Deletions must remain committable.
+  if (paths.some(file => file.includes('node-compile-cache'))) {
+    const present = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '--diff-filter=d', '-z'],
+      { cwd: root, encoding: 'utf8', windowsHide: true });
+    present.split('\0').forEach(rejectCompileCache);
+  }
+  return paths;
 }
 
 const mainCompaction = file => file.startsWith('dsh-compaction-256k/')
@@ -103,8 +110,9 @@ export function preCommitPlan(files, runAll = false) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const runAll = process.argv.includes('--all');
   const plan = preCommitPlan(runAll ? [] : stagedFiles(), runAll);
-  if (plan.length) verifyWorkspace(root, () => {
+  if (plan.length) verifyWorkspace(root, checkpoint => {
     for (const target of plan) {
+      if (target !== plan[0]) checkpoint(`before ${target.name}`);
       console.log(`[pre-commit] testing ${target.name}`);
       execFileSync(process.execPath, target.args, { cwd: target.cwd, stdio: 'inherit', windowsHide: true });
     }

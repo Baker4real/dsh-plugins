@@ -1,6 +1,6 @@
 # 四个 Agent 预设的覆盖与漂移检查
 
-Cordis 按 `preset-<id>` 整体替换 `config`，因此发行物 [cordis.patch.yml](../cordis.patch.yml) 必须包含完整预设。维护源是 `@deepseek-ai/dsh-web-app/presets/*.patch.yml` 加 [overlay.mjs](overlay.mjs) 中的受审差异。`thresholdTokens` 只从现有覆盖的四个 `compaction-basic` 行读取，须为相同的正安全整数。改阈值时同步改这四处。
+Cordis 按 `preset-<id>` 整体替换 `config`，因此发行物 [cordis.patch.yml](../cordis.patch.yml) 必须包含完整预设。维护源是 `@deepseek-ai/dsh-web-app/presets/*.patch.yml` 加 [overlay.mjs](overlay.mjs) 中的受审差异。生成器从四个 `compaction-basic` 行读取相同的 `thresholdTokens`，仅作发行回退值。日常调整走[会话与全局设置](../README.md#阈值语义)，不改预设。
 
 ## 检查和生成
 
@@ -21,7 +21,7 @@ node scripts/preset-sync.mjs generate --resources "$resources" > "$candidate"
 
 ## 保留的本地差异
 
-- Host 插入 `preset-inspect-256k` 和 `source-inspect-256k`。四个预设改用本地压缩引擎；`minimal` 没有其他功能差异。
+- Host 插入 `compaction-threshold`、`preset-inspect-256k` 和 `source-inspect-256k`。四个预设改用本地压缩引擎；`minimal` 没有其他功能差异。
 - `standard`、`ptc`、`cordis` 使用本地插件管理工具，沿用原 `disabled`；不设 `tool-subagent-control.config.interrupt: false`。共享计划段落，省去 rc.5 关于跨模式工具目录和 `todo_write` 的一段。
 - `standard`、`ptc` 不引入 `tool-office`；`standard` 省去官方 `customSkillDirs`。
 - `cordis` 保留精简的 persona，添加 `tool-cordis-compact`，保留官方技能路径表达式。

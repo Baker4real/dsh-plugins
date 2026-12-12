@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+
+test("both linked entry points load with the previous budget export surface", async t => {
+  const budget = new URL("../context-meter/budget.js", import.meta.url).href;
+  const previous = `export { DEFAULT_THRESHOLD_TOKENS, pressureBudget } from ${JSON.stringify(budget)};`;
+  const facade = `data:text/javascript,${encodeURIComponent(previous)}`;
+  const observed = new Set();
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      const result = next(specifier, context);
+      if (result.url !== budget || context.parentURL === facade) return result;
+      observed.add(context.parentURL);
+      return { shortCircuit: true, url: facade };
+    },
+  });
+  t.after(() => hooks.deregister());
+  for (const path of ["../index.js", "../context-meter/index.js"]) {
+    const entry = new URL(path, import.meta.url).href;
+    await import(entry);
+    assert.ok(observed.has(entry), `${path} loaded against the old interface`);
+  }
+  await assert.rejects(import(`data:text/javascript,${encodeURIComponent(`import { currentThreshold } from "${facade}";`)}`),
+    /does not provide an export named.*currentThreshold/);
+});
+
+test("a visible meter is not proof that the session editor is ready", async () => {
+  const { verifyObservation } = await import("../smoke/ui-observation.mjs");
+  const expected = { scope: "session", thresholdK: 256 };
+  const meter = { visible: true, budget: "host", scope: "session", configured: "262144", threshold: "131072",
+    remaining: "25", text: "压缩剩余 25% · 本会话 256K", title: "设定阈值：256K，当前模型预计触发点：128K" };
+  const dialog = { visible: true, mode: "custom", value: "256", sameRow: true };
+  assert.equal(verifyObservation({ meter }, expected), true);
+  for (const bad of [{ visible: false }, { budget: "legacy" }, { scope: "global" }, { configured: "131072" },
+    { threshold: "300000" }, { remaining: null }, { text: "压缩剩余 25%" }, { text: "压缩剩余 25% · 本会话 1256K" }]) {
+    assert.equal(verifyObservation({ meter: { ...meter, ...bad } }, expected), false);
+  }
+  const editor = { ...expected, dialog: true };
+  assert.equal(verifyObservation({ meter, dialog }, editor), true);
+  for (const bad of [null, { visible: false }, { mode: "global" }, { value: "128" }, { sameRow: false }]) {
+    assert.equal(verifyObservation({ meter, dialog: bad && { ...dialog, ...bad } }, editor), false);
+  }
+});

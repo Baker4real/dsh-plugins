@@ -20,10 +20,11 @@ function run(args, dir = '.', executable = process.execPath, env = process.env) 
   execFileSync(executable, args, { cwd: join(root, dir), env: childEnv, stdio: 'inherit', windowsHide: true });
 }
 
-function portable() {
+function portable(checkpoint) {
   console.log(`[compat] SDK ${target}; Desktop/ASAR, native drivers, live UI and Goal driver NOT tested`);
   run(['--test', 'scripts/compat-matrix.test.mjs']);
   run(['tests/choices.mjs', '--portable'], choices);
+  checkpoint('before SDK tests');
   const sdk = ['--import', url('scripts/compat-sdk.mjs')];
   run([...sdk, '--test', '--test-concurrency=1',
     'scripts/compat-goal.test.mjs',
@@ -34,7 +35,7 @@ function portable() {
   run([...sdk, 'scripts/validate-runtime.mjs'], `${progress}/devtools`);
 }
 
-function desktop() {
+function desktop(checkpoint) {
   const exe = process.env.DSH_DESKTOP_EXE || process.env.DSH_NODE_EXECUTABLE;
   assert.ok(exe, 'Set DSH_DESKTOP_EXE to the installed DeepSeek Harness executable.');
   const resources = resolve(process.env.DSH_DESKTOP_RESOURCES || join(dirname(exe), 'resources'));
@@ -48,6 +49,7 @@ function desktop() {
   run([...loader, '--test', 'tests/compaction.test.js', 'tests/context-meter.test.js'], compaction, exe, electron);
   run([...loader, '--test', 'tests/*.test.js'], reliability, exe, electron);
   for (const dir of [progress, `${progress}/devtools`, `${progress}/goal-wait`]) {
+    checkpoint(`before ${dir}`);
     run(['scripts/check.mjs'], dir, process.execPath, env);
   }
 }

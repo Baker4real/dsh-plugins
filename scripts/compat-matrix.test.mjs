@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join, posix } from 'node:path';
-import { mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { checkStableInputs } from './compat-inputs.mjs';
 import { test } from 'node:test';
@@ -45,6 +45,16 @@ test('distinct desktop bundles load their declared patches under the target SDK'
   }
 });
 
+test('both Inspect bundles must ship their own projection helper, even when linked locally', () => {
+  for (const dir of ['dsh-compaction-256k', 'dsh-progress-guard/devtools']) {
+    const row = bundles.find(entry => entry.dir === dir);
+    const manifest = readManifest(dir);
+    const files = manifest.files.flatMap(pattern => pattern === '*.js'
+      ? ['index-v6.js', 'index.js', 'client.js'] : [pattern]).filter(pattern => pattern !== 'inspect-core.js');
+    assert.throws(() => checkBundle(row, { ...manifest, files }, boot), /inspect-core\.js missing from files/);
+  }
+});
+
 test('rejected engines, masked stale peers and absent distribution entries fail closed', () => {
   const row = bundles.find(row => row.dir === 'dsh-progress-guard/goal-wait');
   const manifest = readManifest(row.dir);
@@ -80,6 +90,17 @@ test('the hook routes deleted files and both sides of a move without probing the
   assert.deepEqual(commands([]), []);
 });
 
+test('reject a Node compile cache before starting checks but allow its removal', t => {
+  const dir = mkdtempDisposableSync(join(tmpdir(), 'compat-cache-'));
+  t.after(() => dir.remove());
+  const file = 'package/node-compile-cache/v24/cache';
+  const check = run => checkStableInputs(dir.path, () => [file], run);
+  assert.equal(check(() => 'deleted'), 'deleted');
+  mkdirSync(join(dir.path, 'package/node-compile-cache/v24'), { recursive: true });
+  writeFileSync(join(dir.path, file), 'not source');
+  assert.throws(() => check(() => assert.fail('ran with a cache')), /node-compile-cache.*NODE_DISABLE_COMPILE_CACHE/);
+});
+
 test('do not certify a moving set of inputs; keep the original error on failure', t => {
   const dir = mkdtempDisposableSync(join(tmpdir(), 'compat-inputs-'));
   t.after(() => dir.remove());
@@ -89,6 +110,12 @@ test('do not certify a moving set of inputs; keep the original error on failure'
   let files = ['entry.js'];
   const check = run => checkStableInputs(dir.path, () => files, run);
   assert.equal(check(() => 42), 42);
+  assert.throws(() => check(checkpoint => {
+    writeFileSync(a, 'temporary edit');
+    try { checkpoint('before desktop tests'); }
+    finally { writeFileSync(a, 'first'); }
+    assert.fail('the next stage must not run');
+  }), /inputs changed.*before desktop tests.*entry.js/);
   assert.throws(() => check(() => writeFileSync(a, 'other')), /inputs changed.*entry.js/);
   writeFileSync(b, 'new');
   assert.throws(() => check(() => { files = ['entry.js', 'other.js']; }), /inputs changed.*other.js/);

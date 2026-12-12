@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Configurable threshold compaction",
-    "description": "Cap automatic compaction and adapt conflicting default retention. Inspect presets, search Host sources and filter plugin summaries."
+    "description": "Edit the 256K global default here. Click the remaining meter to set a session override. Smaller model budgets can trigger earlier."
   }
 }

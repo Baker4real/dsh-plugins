@@ -9,12 +9,12 @@ export const target = '0.2.2-rc.5';
 
 // Only maintained Desktop bundles: no smoke fixtures or upstream workspace UI.
 export const bundles = [
-  { dir: 'dsh-compaction-256k', name: '@local/dsh-compaction-256k' },
+  { dir: 'dsh-compaction-256k', name: '@local/dsh-compaction-256k', helpers: ['./inspect-core.js'] },
   { dir: 'dsh-compaction-256k/context-meter', name: '@local/dsh-compaction-context-meter', client: true },
   { dir: 'dsh-compaction-256k/daily-update-guards', name: '@local/daily-update-guards' },
   { dir: 'dsh-compaction-256k/agent-reliability', name: '@local/dsh-agent-reliability' },
   { dir: 'dsh-progress-guard', name: '@local/dsh-progress-guard', client: true },
-  { dir: 'dsh-progress-guard/devtools', name: '@local/dsh-devtools', client: true },
+  { dir: 'dsh-progress-guard/devtools', name: '@local/dsh-devtools', client: true, helpers: ['./inspect-core.js'] },
   { dir: 'dsh-progress-guard/goal-wait', name: '@local/dsh-goal-wait', client: true },
   { dir: 'dsh-skills-root-guard', name: '@local/dsh-skills-root-guard' },
   { dir: 'dsh-failure-status-dot', name: '@local/dsh-failure-status-dot', client: true },
@@ -64,6 +64,7 @@ export function checkBundle(row, manifest, boot) {
   }
   distributed(patch);
   distributed(manifest.exports['.']);
+  for (const helper of row.helpers ?? []) distributed(helper);
   if (client) distributed(manifest.exports['./client']);
   const inserted = boot.loadOverlayPatches('dsh', join(directory, patch)).flatMap(p => p.insert ?? []);
   assert.ok(inserted.length, `${name}: no inserted plugins`);

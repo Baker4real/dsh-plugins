@@ -1,32 +1,13 @@
 import { defineTool } from "@deepseek-ai/dsh-tools";
+import { page, serviceRow, slotNodes, slotRow } from './inspect-core.js';
 
 const SUPPORTED = new Set(["Service/listService", "Slots/listSubTree"]);
 
-function methodName(signature) {
-  const plain = signature.trim().replace(/^(?:@[A-Za-z_$][\w$]*(?:\([^)]*\))?\s*)+/u, '').replace(/^(?:(?:declare|abstract|public|protected|readonly|async|static)\s+)+/u, '').replace(/^\*\s*/u, '');
-  return /^(?:get\s+|set\s+)?([A-Za-z_$][\w$]*)/u.exec(plain)?.[1] ?? plain;
-}
-
-// Match dsh_inspect's pretty-JSON budget, paging limits and transport headroom.
-function page(base, key, rows, input, envelope = value => value) {
-  const maxBytes = input.maxBytes ?? 6000, offset = input.offset ?? 0, limit = input.limit ?? 20;
-  if (!Number.isInteger(maxBytes) || maxBytes < 800 || maxBytes > 16000) throw new Error('maxBytes must be an integer from 800 to 16000');
-  if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('offset must be nonnegative and limit must be from 1 to 100');
+function compactPage(base, key, rows, input, envelope, project) {
+  const output = page(base, key, rows, input, { envelope, project });
+  if (!output.error) return output;
   const narrow = key === 'nodes' ? 'Select input.root, or use Inspect.slots and SourceNav.slot.' : 'Select input.service; use Inspect.method for one exact contract.';
-  const output = { ...base, [key]: [], total: rows.length, offset, nextOffset: null, truncated: false };
-  for (const row of rows.slice(offset, offset + limit)) {
-    output[key].push(row);
-    output.nextOffset = offset + output[key].length < rows.length ? offset + output[key].length : null;
-    output.truncated = output.nextOffset !== null;
-    if (Buffer.byteLength(JSON.stringify(envelope(output), null, 2), 'utf8') > maxBytes - 256) {
-      output[key].pop();
-      output.nextOffset = offset + output[key].length;
-      output.truncated = true;
-      break;
-    }
-  }
-  if ((rows.length > offset && output[key].length === 0) || Buffer.byteLength(JSON.stringify(envelope(output), null, 2), 'utf8') > maxBytes - 256) return { error: { code: 'BUDGET_TOO_SMALL', message: 'Increase maxBytes or narrow the query.' }, maxBytes, narrow };
-  return output;
+  return { ...output, error: { ...output.error, message: 'Increase maxBytes or narrow the query.' }, narrow };
 }
 
 export function compactInspection(provider, method, data, input = {}, envelope) {
@@ -34,28 +15,12 @@ export function compactInspection(provider, method, data, input = {}, envelope) 
   if (provider === 'Service') {
     if (!['catalog', 'service'].includes(data.mode)) throw new Error('Service.listService returned an unknown data mode; use cordis_inspect_query for the full result');
     const rows = data.mode === 'catalog' ? (data.services ?? []) : [data.service];
-    return page({ mode: data.mode, compact: { omitted: ['descriptions', 'method signatures', 'access', 'referencedTypes'], detail: 'Inspect.method returns one exact method contract.' } }, 'services', rows.map(service => ({ key: service.key, methods: [...new Set((service.methods ?? []).map(method => methodName(method.signature)))] })), input, envelope);
+    return compactPage({ mode: data.mode, compact: { omitted: ['descriptions', 'method signatures', 'access', 'referencedTypes'], detail: 'Inspect.method returns one exact method contract.' } }, 'services', rows, input, envelope, serviceRow);
   }
-  const rows = [];
-  let trees = data.trees ?? [];
   const root = input.input?.root;
-  if (root !== undefined) {
-    const search = [...trees];
-    let selected;
-    while (search.length) {
-      const node = search.pop();
-      if ((node.type === 'slot' && node.name === root) || (node.type === 'factory' && `factory:${node.name}` === root)) { selected = node; break; }
-      search.push(...(node.children ?? []));
-    }
-    trees = selected === undefined ? [] : [selected];
-  }
-  const pending = trees.map(node => ({ node, parent: null })).reverse();
-  while (pending.length) {
-    const { node, parent } = pending.pop();
-    rows.push({ type: node.type, name: node.name, parent, ...(node.kind === undefined ? {} : { kind: node.kind }), ...(node.scope === undefined ? {} : { scope: node.scope }), childrenCount: node.children?.length ?? 0, occupantsCount: node.occupants?.length ?? 0 });
-    for (const child of [...(node.children ?? [])].reverse()) pending.push({ node: child, parent: node.name });
-  }
-  return page({ compact: { omitted: ['trees', 'selected schemas', 'occupants', 'referencedTypes'], detail: 'Select input.root; SourceNav.slot resolves verified package/source evidence.' } }, 'nodes', rows, input, envelope);
+  const rows = slotNodes(data, root);
+  if (root !== undefined && rows.length) rows[0].parent = null;
+  return compactPage({ compact: { omitted: ['trees', 'selected schemas', 'occupants', 'referencedTypes'], detail: 'Select input.root; SourceNav.slot resolves verified package/source evidence.' } }, 'nodes', rows, input, envelope, row => slotRow(row, true));
 }
 
 export const inject = ["tools", "cordisInspect"];

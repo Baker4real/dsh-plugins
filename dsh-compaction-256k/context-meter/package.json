@@ -1,9 +1,11 @@
 {
   "name": "@local/dsh-compaction-context-meter",
-  "version": "1.1.0",
+  "version": "1.3.1",
+  "engines": { "dsh": "^0.2.2-rc.5" },
+  "scripts": { "check": "node --check index.js && node --check client.js && node --check budget.js && node --test ../tests/context-meter.test.js" },
   "private": true,
   "type": "module",
-  "description": "Show the current session's remaining automatic-compaction capacity in the composer dock.",
+  "description": "Show the remaining compaction budget and edit session or global thresholds.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -29,7 +31,8 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   }
