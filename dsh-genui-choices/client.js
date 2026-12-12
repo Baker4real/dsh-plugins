@@ -10,7 +10,25 @@ window.__ModuleLoader__.load({
       action => `. The user just triggered this action "${action}" in the panel. Carry it out using the component data and emit a single panel:true dsh-ui fence that updates the panel, with at most a one-line confirmation in the reply (for example "Refreshed"). Do not explain, and do not emit an ordinary fence. Component data: `,
     ];
 
-    function choices(text) {
+    const isLabel = value => typeof value === 'string' && value.trim().length > 0;
+
+    function groupedReply({ type, answers, total, answered }, json, t) {
+      if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return;
+      const groups = Object.values(answers);
+      if (!groups.length || total !== groups.length || answered !== total) return;
+      const rows = [];
+      for (const group of groups) {
+        if (isLabel(group)) rows.push(group);
+        else if (Array.isArray(group) && group.length && group.every(isLabel)) rows.push(group.join(t('join')));
+        else return;
+      }
+      // Preserve comments, mixed forms and additional fields verbatim.
+      if (JSON.stringify({ type, answers, total, answered }) !== json) return;
+      // The wire order need not be question order. Don't assign question numbers.
+      return t('grouped', { rows: rows.join('\n• ') });
+    }
+
+    function choiceReply(text, t) {
       const start = /^\[genui-action\] (.{1,200}?)(?=。用户刚刚在|\. The user just triggered)/.exec(text);
       if (!start || !start[1].trim()) return;
       const header = headers.map(make => make(start[1])).find(value => text.startsWith(value, start[0].length));
@@ -18,31 +36,31 @@ window.__ModuleLoader__.load({
       const json = text.slice(start[0].length + header.length);
       let payload;
       try { payload = JSON.parse(json); } catch { return; }
+      if (payload?.type === 'submit') return groupedReply(payload, json, t);
       const { question, selected, mode } = payload ?? {};
       if (typeof question !== 'string' || !Array.isArray(selected)) return;
       if (mode !== 'single' && mode !== 'multi') return;
       if (!selected.length || selected.length > (mode === 'single' ? 1 : 8)) return;
-      if (!selected.every(label => typeof label === 'string' && label.trim())) return;
+      if (!selected.every(isLabel)) return;
       // Only hide the exact standalone Choices submission, never a user's own additions.
       if (JSON.stringify({ question, selected, mode }) !== json) return;
-      return selected;
+      return t('reply', { labels: selected.join(t('separator')) });
     }
 
     return {
       inject: ['uiConversation', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(ns, {
-          zh: { reply: '我选「{labels}」', separator: '」、「' },
-          en: { reply: 'I chose “{labels}”', separator: '”, “' },
+          zh: { reply: '我选「{labels}」', separator: '」、「', grouped: '我的选择：\n• {rows}', join: '、' },
+          en: { reply: 'I chose “{labels}”', separator: '”, “', grouped: 'My choices:\n• {rows}', join: ', ' },
         }), 'GenUI choices: locale');
         const t = ctx.locale.bind(ns);
         ctx.uiConversation.userText.register({
           id: 'genui.choices', order: 50,
           match(text, from) {
             if (from !== 0 || !text.startsWith('[genui-action] ')) return;
-            const labels = choices(text);
-            if (!labels) return;
-            const display = t('reply', { labels: labels.join(t('separator')) });
+            const display = choiceReply(text, t);
+            if (!display) return;
             return { id: 'text', start: 0, end: text.length, data: { text, display } };
           },
         });

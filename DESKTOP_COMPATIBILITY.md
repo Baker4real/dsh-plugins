@@ -31,7 +31,7 @@ node scripts/check-compat.mjs --desktop
 | 每日更新守卫 | 任务、调度、PowerShell 包装行为 | 原生受检 PowerShell 预检随本地子包全套执行 |
 | 可靠性 | 独立 pin 套件及目标 SDK 子集 | Electron 用 ASAR SDK 重跑子包全套 |
 | 主进度 | 首帧不预读、取消、真实流组装、历史回放、Client 生命周期 | Electron 包资源与 Host 套件 |
-| [GenUI 选择回复](dsh-genui-choices/README.md) | 注册的显示规则、完整模板、追加评论、卸载恢复 | 用安装包里的 UserTextDocument 重放相同断言 |
+| [GenUI 选择回复](dsh-genui-choices/README.md) | 独立与分组回显、附注及混合字段回退、卸载恢复；独立 [genui-submit 任务](patches/genui-submit/README.md)重建补丁，用真实组件发出的合成消息验证回显 | 用安装包里的 UserTextDocument 重放相同断言；跨层联测另跑补丁的 `--desktop` 入口 |
 | DevTools | Windows 单测、真实 SDK 编译 Provider 和工具 schema | 原生驱动与既有本地检查 |
 | 目标等待 | 工具参数拒绝、真实投影回放、分叉和 revision 失效、回执路径边界 | Goal、AgentLoop、持久化、单次恢复与回执竞态 |
 | skills 根守卫、失败红点、magpie | 各自既有单测或构建检查，保留工作台独立发布检查 | ASAR 入口可导入；不发真实生图请求 |

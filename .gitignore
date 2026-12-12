@@ -8,6 +8,8 @@
 # DSH's bundled pnpm (minimumReleaseAge 1440) writes minimumReleaseAgeExclude entries here when it installs Host
 # packages released less than a day earlier; they pin one release and are machine-local.
 **/pnpm-workspace.yaml
+# Isolated upstream client build: Host peers must not be auto-installed.
+!patches/genui-submit/pnpm-workspace.yaml
 
 # Runtime state and private evidence
 **/.dsh-plugin-smoke/

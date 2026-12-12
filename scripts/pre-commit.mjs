@@ -34,6 +34,7 @@ const targets = [
   {
     name: 'desktop-compatibility (portable SDK)',
     match: file => file.endsWith('/package.json') || bundles.some(({ dir }) => file.startsWith(`${dir}/`))
+      || file.startsWith('patches/genui-submit/') || file === 'patches/genui-submit-0.18.0.diff'
       || /^scripts\/(?:.*compat.*|.*matrix.*|pre-commit|check-source)\.mjs$/.test(file)
       || file === '.github/workflows/check.yml',
     cwd: root,

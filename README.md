@@ -17,9 +17,9 @@ intent: 汇集本地维护的 DSH 插件源码，说明各目录、检查与安�
 | `dsh-subagent-ui/` | 子代理管理浮窗与默认收起、本地界面和验收改进 | [中文说明](dsh-subagent-ui/README.zh.md) |
 | `dsh-skills-root-guard/` | 拦截 skills 根直接写入，并把 ASAR 原生搜索引导到 Host 源码读取器 | [说明](dsh-skills-root-guard/README.md) |
 | `dsh-failure-status-dot/` | 失败完成红点、生成产物一致性检查与真实会话验收夹具 | [说明](dsh-failure-status-dot/README.md) |
-| `dsh-genui-choices/` | 在原生聊天气泡里显示 GenUI 独立选择的答案，保留原始消息 | [说明与提交排查](dsh-genui-choices/README.md) |
+| `dsh-genui-choices/` | 聊天气泡显示独立选择和分组答案，保留原始消息 | [回显与排查](dsh-genui-choices/README.md) |
 
-`patches/` 保存历史 npm 补丁，不代表当前安装状态；适用边界见 [补丁目录说明](patches/README.md)。
+多题提交没反应或需要重建 GenUI 时，见[分组提交补丁](patches/genui-submit/README.md)。[补丁目录](patches/README.md)也保留历史修复，不能据此判断安装状态。
 
 子代理工作台基于 [miuzel/dsh-subagent-ui](https://github.com/miuzel/dsh-subagent-ui)，保留完整上游历史和原始 [MIT 许可证](dsh-subagent-ui/LICENSE)，本地改动随源码一并纳入。其余目录为本地维护的独立插件，许可按各包自身声明。
 

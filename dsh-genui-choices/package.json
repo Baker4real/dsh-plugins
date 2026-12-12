@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-genui-choices",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Show selected GenUI answers in chat without changing the original message.",

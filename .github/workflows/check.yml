@@ -30,6 +30,23 @@ jobs:
         working-directory: dsh-failure-status-dot
         run: node scripts/check.mjs
 
+  genui-submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: patches/genui-submit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run check
+
   devtools-tests:
     # source-nav.test.js and slot-navigation.test.js use Windows D:/ fixture roots.
     runs-on: windows-latest
