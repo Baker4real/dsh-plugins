@@ -74,10 +74,13 @@ export async function apply(ctx) {
     const compactionSettings = ctx.sessionProjections.snapshot(handle.agent.session).values.compactionSettings ?? null;
     const compactInspect = await verifyCompactInspect(ctx, handle.agent);
     const declaredThreshold = declaredThresholdTokens(ctx);
+    const currentEngine = engine?.pressureConfig?.thresholdTokens === declaredThreshold;
+    const currentMeter = Object.hasOwn(compactionSettings ?? {}, "effectiveThresholdTokens");
     result = {
       status: engineClass === "ConfigurableThresholdCompactionEngine"
         && preset === "cordis"
         && Number.isInteger(declaredThreshold)
+        && currentEngine && currentMeter
         && engine?.thresholdTokens === declaredThreshold
         && engine?.config.headroomTokens === 65536
         && engine?.config.retainRatio === 0.16
@@ -89,6 +92,8 @@ export async function apply(ctx) {
       sessionId,
       preset,
       engineClass,
+      currentEngine,
+      currentMeter,
       automaticCompaction: engine?.config.auto ?? null,
       declaredThresholdTokens: declaredThreshold,
       thresholdTokens: engine?.thresholdTokens ?? null,

@@ -44,7 +44,9 @@ Agent 先向用户说清剩余的一个人工动作，再读取当前目标，�
 
 源码 `Config` 默认仍是 `receiptRoots: []`，供其他组合选择仅人工回复恢复。本机交付的 `cordis.patch.yml` 已显式登记 `D:/agents/run-evidence/dsh-goal-wait-receipts` 这一专用目录；主 Agent 创建目录并负责安装、生效与生产者接线，本包不会在检查中写这个真实目录。插件 Config 最多允许八个专用 D 盘回执目录。路径必须为绝对 D 盘 `*.goal-wait.json`，位于登记目录内；拒绝 drive-relative、UNC、ADS、越界路径、常见凭据目录、symlink/junction 和实际路径变换。使用专用回执目录，不要登记账号或配置目录。
 
-`receipt_timeout_seconds` 仅与 `receipt_path` 一起提供。默认取 900 秒与 `maxReceiptSeconds` 中的较小值；允许 1 至 Config 上限，硬上限 3600 秒。`receiptPollMs` 默认 1000，允许 250 至 60000 毫秒。每个等待只保留一个串行观察器，至多检查 3600 次；到时只记录一次 expired，仍保留等待，不发提醒。
+`receipt_timeout_seconds` 仅与 `receipt_path` 一起提供。默认取 900 秒与 `maxReceiptSeconds` 中的较小值；允许 1 至 Config 上限，硬上限 3600 秒。`receiptPollMs` 默认 1000，允许 250 至 60000 毫秒。
+
+登记完成后立即异步检查一次回执。若按常规间隔再查就会到期，观察器会缩短间隔（最短 250 毫秒），让 1 秒的等待也有机会读到登记后写入的回执。每次等待只用一个串行观察器，最多检查 3600 次。到达截止时间就不再读取，只记录一次 `expired`，保留人工等待，不发提醒。
 
 文件只接受最多 4096 字节 UTF-8 JSON，单次读取上限 4097 字节用于识别读取期间增长的文件；只接受下面五个固定字段，额外字段也不接受。waitId、goalId、revision 均取自 `wait_goal` 返回值；文件应由已获授权的人工步骤或独立回执生产者在动作完成后写入。状态匹配代表原目标的恢复触发，不扩展原任务授权。
 

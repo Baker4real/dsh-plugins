@@ -1,0 +1,27 @@
+// Run in Electron Node mode via the existing progress-guard loader.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import * as boot from '@deepseek-ai/dsh-app-boot';
+import { inspectManifest } from '../dsh-compaction-256k/scripts/dsh-inspect.mjs';
+import { bundles, checkBundle, dshPins, readManifest, root, target } from './compat-matrix.mjs';
+
+assert.ok(process.versions.electron, 'Desktop checks require Electron');
+const resources = process.env.DSH_CHECK_RESOURCES;
+const packages = new Set(['@deepseek-ai/dsh-agent', '@deepseek-ai/dsh-goal', '@deepseek-ai/dsh-goal-round-driver', '@deepseek-ai/dsh-agent-loop']);
+for (const { dir } of bundles) {
+  const manifest = readManifest(dir);
+  for (const name of [...Object.keys(dshPins(manifest)), ...Object.keys(manifest.peerDependencies ?? {}), ...manifest.dsh.client?.inject ?? []]) {
+    if (name.startsWith('@deepseek-ai/dsh-')) packages.add(name);
+  }
+}
+const installed = await inspectManifest(resources, [...packages]);
+assert.equal(installed.dshVersion, target);
+for (const [name, { version }] of Object.entries(installed.packages)) assert.equal(version, target, `${name}@${version}, expected ${target}`);
+for (const row of bundles) {
+  const manifest = readManifest(row.dir);
+  checkBundle(row, manifest, boot);
+  const entry = await import(pathToFileURL(join(root, row.dir, manifest.exports['.'])));
+  assert.equal(typeof (entry.apply ?? entry.default), 'function', `${row.name}: missing Host plugin`);
+}
+console.log(`[compat] ASAR ${target}: ${packages.size} SDK versions verified; ${bundles.length} Host entries imported, not activated`);

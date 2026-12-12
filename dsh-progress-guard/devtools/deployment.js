@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// rc.2 and rc.3 ship a byte-identical lib/index.js (SHA-256 D4990A34A9874F94…), so the cited lines hold for all three.
-const HMR_VERSIONS = new Set(['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3']);
+// Explicitly reviewed read-only plans only; a new prerelease needs its own contract check.
+const HMR_VERSIONS = new Set(['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5']);
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const packagePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
 const reasonSet = new Set(['unmanaged-plugin', 'host-module', 'module-comparison']);
@@ -127,7 +127,8 @@ export class DeploymentPreflight {
   }
 
   async inspect(input = {}) {
-    const { packageName, installedDirectory, sourceDirectory, files: selected, maxBytes = 10000 } = input;
+    const { packageName, installedDirectory, sourceDirectory, files: selected, maxBytes = 10000, summary = false } = input;
+    if (typeof summary !== 'boolean') fail('invalid-summary');
     if (typeof packageName !== 'string' || packageName.length > 214 || !packagePattern.test(packageName)) fail('invalid-package-name');
     const installedPath = directory(installedDirectory);
     const sourcePath = directory(sourceDirectory);
@@ -173,7 +174,16 @@ export class DeploymentPreflight {
       evidence: ['pluginManager.listPlugins: patchId is patch addressability, not HMR ownership.', `@deepseek-ai/dsh-hmr@${[...HMR_VERSIONS].join('|')}/lib/index.js:809-813,1219-1261; version-gated read-only plan.`, 'Filesystem realpath/lstat and SHA-256; no registry, installation, refresh, or restart operations.'],
       limitations: ['A non-atomic read-only snapshot; rerun after runtime or source changes.', 'Only loaded modules and selected entry files are covered; package relocation, activation errors and actual apply outcomes remain unverified.'],
     };
-    if (Buffer.byteLength(JSON.stringify(result, null, 2), 'utf8') > maxBytes - 128) fail('deployment-output-exceeds-maxBytes');
-    return result;
+    const output = summary ? {
+      status: result.status, readOnly: true, summary: true, packageName,
+      identity: { relationship: result.identity.relationship, installedVersion: installed.version, sourceVersion: source.version },
+      files: { sameBytes: comparison, scope: result.files.scope, checked: hashes.length,
+        different: hashes.filter(item => item.same === false).length,
+        unreadable: hashes.filter(item => item.same === null).length },
+      inventory: { status: inventory.status, installed: inventory.bundle?.installed ?? null, enabled: inventory.bundle?.enabled ?? null },
+      management, requirements: result.requirements, page: { status: result.page.status },
+    } : result;
+    if (Buffer.byteLength(JSON.stringify(output, null, 2), 'utf8') > maxBytes - 128) fail('deployment-output-exceeds-maxBytes');
+    return output;
   }
 }

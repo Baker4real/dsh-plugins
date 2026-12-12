@@ -6,6 +6,8 @@
 
 Host 使用增量 Session projection，并将一个布尔值作为 summary 发布。Client 通过 `sidebar.session.row.trailing` 挂载不占布局的样式，只替换相应行前导圆点区域的成功颜色 token。不打开或保留会话，不读取错误文本，不修改官方 ASAR。
 
+从 1.0.1 起，`useSessions` 只选取本行是否已停止且失败，`useSessionStatus` 只选取本行是否有未读完成提醒且无运行或待交互状态。两者都返回布尔值。其他会话更新不会改变这两个选择结果；父组件重渲染时，会话 ID 和显隐状态不变就复用原样式元素。
+
 样式依赖侧栏的 `data-row-key` 和前导单元结构，因此 manifest 只声明已核对的宿主版本。宿主升级时需复核该结构和主题 token。
 
 在本目录使用 Node.js 24，运行与 CI 相同的检查：
@@ -14,7 +16,7 @@ Host 使用增量 Session projection，并将一个布尔值作为 summary 发�
 node scripts/check.mjs
 ```
 
-此命令校验生成产物、检查 Host 和 Client 入口语法，并运行全部行为测试。请直接使用 Node，不经包管理器，以免检查前自动安装宿主提供的 `zod` peer。
+此命令校验生成产物、检查 Host 和 Client 入口语法，并运行全部行为测试，包括从生成模块的 Slot 入口检查选择结果、样式复用和已读清除。请直接使用 Node，不经包管理器，以免检查前自动安装宿主提供的 `zod` peer。
 
 运行 `node scripts/build.mjs` 更新生成的 `client.js`，并与源码一起保留。`node scripts/build.mjs --check` 只验证一致性，不重写文件；产物过期或模板插入点异常都会以非零退出。
 

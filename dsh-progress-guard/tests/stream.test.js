@@ -40,6 +40,33 @@ test('an exact repeated intermediate progress loses its text before assembly but
   assert.equal(blocks[0].id, 'call-1');
 });
 
+test('reasoning and tool-only steps stream without reading ahead after progress', async () => {
+  const frames = [
+    { type: 'block-start', index: 0, blockType: 'reasoning' },
+    ...Array.from({ length: 100 }, () => ({ type: 'reasoning-delta', index: 0, text: 'x' })),
+    { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'x'.repeat(100) } },
+    ...chunks().slice(4),
+  ];
+  for (const cancel of [false, true]) {
+    const controller = new AbortController();
+    let reads = 0;
+    async function* source() {
+      for (const frame of frames) {
+        if (cancel && reads === 2) { controller.abort(); return; }
+        reads++;
+        yield frame;
+      }
+    }
+    const delivered = [];
+    for await (const frame of filterRepeatedProgressStream(source(), PROGRESS)) {
+      if (controller.signal.aborted) break;
+      delivered.push(frame);
+      assert.equal(reads, delivered.length);
+    }
+    assert.deepEqual(delivered, cancel ? frames.slice(0, 2) : frames);
+  }
+});
+
 test('different text and a final answer are never truncated', async () => {
   for (const input of [chunks('这是一条新的进度更新，内容与上一版不同，并且需要完整保留。'), chunks(PROGRESS, false)]) {
     const output = await collect(filterRepeatedProgressStream(input, PROGRESS));

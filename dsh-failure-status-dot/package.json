@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-failure-status-dot",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Show failed unread session completions in red in the sidebar.",

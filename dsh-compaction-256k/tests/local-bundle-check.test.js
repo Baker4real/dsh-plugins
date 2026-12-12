@@ -74,9 +74,18 @@ test("the check CLI runs through an alias after its source directory moves", bun
 
 test("a failed project check exits nonzero and never emits a passed report", bundledRuntime, async () => {
   const f = await fixture("0.2.2-rc.1", 7);
+  await writeFile(join(f.project, "check.cjs"), `
+    require('node:fs').writeFileSync('checked.txt', process.version);
+    console.error('Error [ERR_MODULE_NOT_FOUND]: missing test SDK');
+    console.log('success output\\n'.repeat(500) + 'final marker');
+    process.exitCode = 7;
+  `);
   const result = spawnSync(process.execPath, [cli, "--resources", f.resources, "--project-root", f.project], { encoding: "utf8", windowsHide: true });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /pnpm run check failed/);
+  assert.match(result.stderr, /ERR_MODULE_NOT_FOUND/);
+  assert.match(result.stderr, /final marker/);
+  assert.ok(result.stderr.length < 5000);
   assert.doesNotMatch(result.stdout, /"status":\s*"passed"/);
   await access(f.marker);
 });

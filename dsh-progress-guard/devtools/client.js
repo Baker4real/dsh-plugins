@@ -49,21 +49,27 @@ window.__ModuleLoader__.load({
       };
     }
     function packageMatches(id, name) { return name === undefined || id === name || id.startsWith(`${name}/`); }
-    function ownsRegistration(occupant, name) {
+    // Injected list cells can report the shell's minified registrant instead of their module.
+    const localCells = new Map([
+      ['@local/dsh-failure-status-dot', { slot: 'sidebar.session.row.trailing', id: 'failure-status-dot' }],
+      ['@local/dsh-compaction-context-meter', { slot: 'conversation.composer.dock', id: 'compaction-remaining' }],
+    ]);
+    function ownsRegistration(occupant, name, slot, cell) {
       if (name === undefined) return true;
       const registrant = occupant.registrant ?? '';
       if (packageMatches(registrant, name)) return true;
       const id = typeof occupant.id === 'string' ? occupant.id : typeof occupant.options?.id === 'string' ? occupant.options.id : '';
-      return id === name || id.startsWith(`${name}-`) || id.startsWith(`${name}/`);
+      return id === name || id.startsWith(`${name}-`) || id.startsWith(`${name}/`)
+        || (cell?.slot === slot && cell.id === id && !registrant.includes('/'));
     }
-    function slotRegistrations(slots, name) {
+    function slotRegistrations(slots, name, cell) {
       if (typeof slots?.snapshot !== 'function') return [];
       const found = [];
       const visit = node => {
         if (!node || typeof node !== 'object') return;
         if (node.type === 'slot' && Array.isArray(node.occupants)) {
           for (const occupant of node.occupants) {
-            if (!ownsRegistration(occupant, name)) continue;
+            if (!ownsRegistration(occupant, name, node.name, cell)) continue;
             found.push({ slot: node.name, id: occupant.id ?? null, key: occupant.key ?? null, registrant: occupant.registrant ?? null, order: occupant.order ?? null, priority: occupant.priority ?? 0, active: occupant.active === true });
           }
         }
@@ -285,18 +291,19 @@ window.__ModuleLoader__.load({
             const state = modules?.entries.state.getSnapshot();
             const entries = (modules?.manifest.modules ?? []).filter(row => packageMatches(row.id, input.packageName));
             const namedSlot = input.slot;
+            const cell = input.packageName && modules?.loadCache?.has(input.packageName) ? localCells.get(input.packageName) : undefined;
+            const owned = slotRegistrations(ctx.slots, input.packageName, cell);
             let slot = null;
             let registrations;
             let registrationsTruncated = false;
             if (namedSlot === undefined) {
-              const rows = slotRegistrations(ctx.slots, input.packageName);
-              registrationsTruncated = rows.length > 25;
-              registrations = rows.slice(0, 25);
+              registrationsTruncated = owned.length > 25;
+              registrations = owned.slice(0, 25);
             } else {
-              const rows = slotRegistrations(ctx.slots, input.packageName).filter(row => row.slot === namedSlot && (input.entryKey === undefined || row.key === input.entryKey));
-              let winner = rows.find(row => row.active) ?? rows[0];
-              if (winner === undefined && typeof ctx.slots.entriesOfSlot === 'function') {
-                const legacy = ctx.slots.entriesOfSlot(namedSlot).filter(entry => (input.entryKey === undefined || entry.options.key === input.entryKey) && ownsRegistration(entry, input.packageName)).sort((a, b) => (a.options.priority ?? 0) - (b.options.priority ?? 0))[0];
+              const rows = owned.filter(row => row.slot === namedSlot && (input.entryKey === undefined || row.key === input.entryKey));
+              let winner = rows.find(row => row.active);
+              if (!rows.length && typeof ctx.slots.entriesOfSlot === 'function') {
+                const legacy = ctx.slots.entriesOfSlot(namedSlot).filter(entry => (input.entryKey === undefined || entry.options.key === input.entryKey) && ownsRegistration(entry, input.packageName, namedSlot, cell)).sort((a, b) => (a.options.priority ?? 0) - (b.options.priority ?? 0))[0];
                 winner = legacy === undefined ? undefined : { key: legacy.options.key ?? null, registrant: legacy.registrant ?? null, priority: legacy.options.priority ?? 0 };
               }
               slot = { name: namedSlot, winner: winner === undefined ? null : { key: winner.key ?? null, registrant: winner.registrant ?? null, priority: winner.priority ?? 0 } };

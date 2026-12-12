@@ -18,6 +18,65 @@ async function waiting(f, seconds = 2) {
   return { goal, path, result, ready };
 }
 
+test('a one-second wait with default polling returns before a prebound receipt resumes it once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const f = await fixture({ config: { receiptRoots: [root] } });
+  try {
+    f.openTurn();
+    const goal = f.ctx.goals.create(f.agent, { objective: '等待已启动的生产者', maxGoalRounds: 10 });
+    const waitId = randomUUID();
+    const path = `${root}/${waitId}.goal-wait.json`;
+    writeFileSync(path, JSON.stringify({ version: 1, waitId, goalId: goal.id, revision: goal.revision, status: 'ready' }));
+    const result = await f.call('wait_goal', waitArgs(goal, { wait_id: waitId, receipt_path: path, receipt_timeout_seconds: 1 }));
+    assert.equal(result.wait.status, 'waiting');
+    assert.equal(f.agent.concluded, true);
+    assert.equal(f.ctx.goals.get(f.agent).activation, 'disarmed');
+    t.mock.timers.tick(1);
+    await settle();
+    const value = await f.call('get_goal_wait');
+    assert.equal(value.wait.resolution, 'receipt');
+    assert.equal(value.goal.revision, goal.revision + 1);
+    t.mock.timers.tick(2000);
+    await settle();
+    assert.equal(f.ctx.goals.get(f.agent).revision, goal.revision + 1);
+  } finally { await f.close(); t.mock.timers.reset(); }
+});
+
+test('a one-second wait with default polling can receive a file after its first check', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const f = await fixture({ config: { receiptRoots: [root] } });
+  try {
+    const { goal, ready } = await waiting(f, 1);
+    t.mock.timers.tick(250);
+    await settle();
+    assert.equal((await f.call('get_goal_wait')).observation, 'observing');
+    ready();
+    t.mock.timers.tick(749);
+    await settle();
+    const value = await f.call('get_goal_wait');
+    assert.equal(value.wait.resolution, 'receipt');
+    assert.equal(value.goal.activation, 'armed');
+    assert.equal(value.goal.revision, goal.revision + 1);
+  } finally { await f.close(); t.mock.timers.reset(); }
+});
+
+test('a timer delayed until the deadline cannot accept a matching receipt', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const f = await fixture({ config: { receiptRoots: [root] } });
+  try {
+    const { goal, ready } = await waiting(f, 1);
+    t.mock.timers.setTime(1000);
+    ready();
+    t.mock.timers.tick(0);
+    await settle();
+    const value = await f.call('get_goal_wait');
+    assert.equal(value.observation, 'expired');
+    assert.equal(value.wait.status, 'waiting');
+    assert.equal(value.goal.activation, 'disarmed');
+    assert.equal(value.goal.revision, goal.revision);
+  } finally { await f.close(); t.mock.timers.reset(); }
+});
+
 test('receipt timeout stops observing once without automatic rounds or repeated notices', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const f = await fixture({ config });

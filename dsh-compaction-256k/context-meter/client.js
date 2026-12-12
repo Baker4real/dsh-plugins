@@ -28,23 +28,24 @@ window.__ModuleLoader__.load({
     function CompactionRemaining({ useProjection, t }) {
       const pressure = useProjection("contextPressure");
       const settings = useProjection("compactionSettings");
-      const timeline = useProjection("contextTimeline");
       if (settings === undefined || settings.auto === false) return null;
       const usedTokens = pressure?.projectedTokens ?? pressure?.pressureTokens;
-      const contextWindow = pressure?.contextWindow;
-      if (usedTokens === undefined || contextWindow === undefined) return null;
+      if (settings.effectiveThresholdTokens === undefined) {
+        return h(LegacyMeter, { useProjection, t, usedTokens, settings, windowSize: pressure?.contextWindow });
+      }
+      return renderMeter(usedTokens, settings.effectiveThresholdTokens, t, "host");
+    }
 
-      // dsh-context exposes the resolved output reservation. Without it, zero
-      // matches the official engine's no-declared-cap fallback.
-      const reservedOutputTokens = typeof timeline?.maxOutputTokens === "number"
-        ? timeline.maxOutputTokens
-        : 0;
-      const officialThreshold = Math.floor(Math.min(
-        contextWindow * settings.thresholdRatio,
-        contextWindow - reservedOutputTokens - settings.headroomTokens,
-      ));
-      const thresholdTokens = Math.min(settings.thresholdTokens, officialThreshold);
-      if (!Number.isFinite(thresholdTokens) || thresholdTokens <= 0) return null;
+    // A linked Client may load before its Host. Only v1 needs the optional timeline.
+    function LegacyMeter({ useProjection, t, usedTokens, settings, windowSize }) {
+      const output = useProjection("contextTimeline")?.maxOutputTokens ?? 0;
+      const threshold = Math.floor(Math.min(settings.thresholdTokens,
+        windowSize * settings.thresholdRatio, windowSize - output - settings.headroomTokens));
+      return renderMeter(usedTokens, threshold, t, "legacy");
+    }
+
+    function renderMeter(usedTokens, thresholdTokens, t, budget) {
+      if (!Number.isFinite(usedTokens) || usedTokens < 0 || !Number.isFinite(thresholdTokens) || thresholdTokens <= 0) return null;
       const remainingPercent = Math.max(
         0,
         Math.round((thresholdTokens - usedTokens) / thresholdTokens * 100),
@@ -56,6 +57,7 @@ window.__ModuleLoader__.load({
         title,
         "aria-label": `${title}，${label}`,
         "data-compaction-remaining": remainingPercent,
+        "data-compaction-budget": budget,
         "data-compaction-threshold": thresholdTokens,
       }, h("style", null, css), label);
     }

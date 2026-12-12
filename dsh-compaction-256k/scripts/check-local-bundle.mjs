@@ -7,6 +7,14 @@ import { runCheckProcess } from "./run-check-process.mjs";
 
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 
+function checkDiagnostic({ stdout = "", stderr = "" }) {
+  const text = [stderr, stdout].filter(Boolean).join("\n");
+  if (text.length <= 3500) return text;
+  const first = text.search(/^(?:\s*\w*Error(?: \[\w+\])?:|✖ |not ok )/m);
+  const start = Math.max(first, 0);
+  return `${text.slice(start, Math.min(start + 1200, text.length - 2200))}\n[… omitted …]\n${text.slice(-2200)}`;
+}
+
 export async function checkLocalBundle({ projectRoot, resourcesPath, expectedHostVersion }) {
   const project = await readJson(join(projectRoot, "package.json"));
   if (typeof project.scripts?.check !== "string" || !project.scripts.check.trim()) {
@@ -44,7 +52,7 @@ export async function checkLocalBundle({ projectRoot, resourcesPath, expectedHos
     });
   } catch (error) {
     if (error.code === "ERR_CHECK_CLEANUP") throw error;
-    throw new Error(`pnpm run check failed (exit ${error.code ?? "unknown"}): ${String(error.message).slice(0, 500)} ${String(error.stdout || error.stderr || "").slice(-3500)}`);
+    throw new Error(`pnpm run check failed (exit ${error.code ?? "unknown"}): ${String(error.message).slice(0, 500)} ${checkDiagnostic(error)}`);
   }
   return {
     status: "passed", checkedAt: new Date().toISOString(), projectRoot,

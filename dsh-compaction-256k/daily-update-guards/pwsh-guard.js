@@ -1,8 +1,12 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 const runFile = promisify(execFile);
 const PREFLIGHT_FILE = 'D:/Codex/.codex/scripts/Invoke-CheckedPowerShell.ps1';
+const PREFLIGHT_TTL_MS = 10_000;
+const PREFLIGHT_CACHE_LIMIT = 32;
 const CHECKED_POWERSHELL = /(?<![\w-])Invoke-CheckedPowerShell(?:\.ps1)?(?![\w.-])/iu;
 const COMMAND_TEXT = /(?<![\w-])-CommandText(?:\s*:\s*|\s+)"/giu;
 const VARIABLE_START = /[\p{L}_({?$^]/u;
@@ -65,14 +69,34 @@ function formatDiagnostic(diagnostic) {
   return `PowerShell 参数预检拒绝了命令：${diagnostic}${fix ? `\n${fix}` : ''}`;
 }
 
-async function checkNativeArguments(command, signal) {
+async function checkerDigest(signal) {
+  // A read failure disables reuse; the actual CheckOnly call still owns the diagnostic.
+  const script = await fs.readFile(PREFLIGHT_FILE, { signal }).catch(() => undefined);
+  signal?.throwIfAborted();
+  return script && createHash('sha256').update(script).digest('hex');
+}
+
+async function checkNativeArguments(command, signal, cache) {
   // The existing parser owns native-argument syntax. CheckOnly parses text and never runs it.
-  if (process.platform !== 'win32' || !needsNativePreflight(command)) return;
   signal?.throwIfAborted();
   try {
+    const digest = await checkerDigest(signal);
+    if (cache.checker !== digest) {
+      cache.successes.clear();
+      cache.checker = digest;
+    }
+    const key = createHash('sha256').update(command, 'utf16le').digest('hex');
+    if (digest && cache.successes.get(key) > performance.now()) return;
+
     await runFile('pwsh', ['-NoProfile', '-NonInteractive', '-File', PREFLIGHT_FILE, '-CommandText', command, '-CheckOnly'], {
       encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 16384, signal,
     });
+    // Do not publish a success across a checker update or share an in-flight cancellation.
+    if (digest && await checkerDigest(signal) === digest && cache.checker === digest) {
+      cache.successes.delete(key);
+      if (cache.successes.size >= PREFLIGHT_CACHE_LIMIT) cache.successes.delete(cache.successes.keys().next().value);
+      cache.successes.set(key, performance.now() + PREFLIGHT_TTL_MS);
+    }
   } catch (error) {
     if (signal?.aborted) throw new DOMException('PowerShell 参数预检已取消。', 'AbortError');
     // execFile's message contains its argv, which can include private command arguments. Never expose it.
@@ -87,12 +111,16 @@ async function checkNativeArguments(command, signal) {
 }
 
 export function createPwshGuardTool(original) {
+  const cache = { checker: undefined, successes: new Map() };
   return {
     ...original,
     description: `${original.description} Commands invoking Invoke-CheckedPowerShell(.ps1) with a double-quoted -CommandText containing an unescaped $ variable or subexpression are rejected before execution; use -ScriptPath instead. Direct gh calls with a separate --json argument are checked for native field-list and comment-option mistakes before execution.`,
     async execute(args, exec) {
       if (hasUnsafeCheckedPowerShellCommand(args?.command)) throw new UnsafeCheckedPowerShellError();
-      await checkNativeArguments(args?.command, exec.signal);
+      if (process.platform === 'win32' && needsNativePreflight(args?.command)) {
+        await checkNativeArguments(args.command, exec.signal, cache);
+        exec.signal?.throwIfAborted();
+      }
       return original.execute(args, exec);
     },
   };

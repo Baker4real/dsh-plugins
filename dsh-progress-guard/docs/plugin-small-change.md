@@ -19,14 +19,14 @@
 安装、移除或重新启用现有插件前，通过 `dsh_inspect` 的 query 或 `cordis_inspect_query` 调用 Host `Deployment.preflight`：
 
 ```json
-{"packageName":"dsh-subagent-workspace-ui","sourceDirectory":"D:/agents/projects/misc/dsh-subagent-ui"}
+{"packageName":"@local/dsh-progress-guard","sourceDirectory":"D:/agents/projects/dsh-plugins/dsh-progress-guard","summary":true}
 ```
 
 `installedDirectory` 默认从当前 Config entry 的 `packageDir` 解析；无 entry 时显式提供已核实的安装包目录。可选 `files` 只比较指定相对入口文件，不能把入口相同推断为整个源码一致。
 
-预检同时报告链接/副本、版本、入口 SHA-256、运行模块归属和重启要求。`patchId` 只表示补丁可寻址；符号链接及相同字节不代表内存里的模块已更新。
+先读摘要。`files.sameBytes` 为 `false` 或 `null` 时，去掉 `summary` 复查具体入口的 SHA-256 和读取错误。预检只规划选中包的已加载模块；实际重载可能同时涉及其他包，最终以管理器的 `application` 和 `nextStep` 为准。`patchId` 只表示补丁可寻址；符号链接及相同字节不代表内存里的模块已更新。
 
-内部 HMR 适配限定已核验的 `0.2.2-rc.1`、`0.2.2-rc.2` 与 `0.2.2-rc.3`，只调用原宿主标为只读的替换规划；版本、缓存或能力不符返回 `unknown`。按预检结果选择下一步，每次实际变更后仍读 `application`/`nextStep`：
+内部 HMR 适配限定已核验的 `0.2.2-rc.1`、`0.2.2-rc.2`、`0.2.2-rc.3` 和 `0.2.2-rc.5`，只调用原宿主标为只读的替换规划；版本、缓存或能力不符返回 `unknown`。按预检结果选择下一步，每次实际变更后仍读 `application`/`nextStep`：
 
 | 预检结果 | 下一步 |
 | --- | --- |

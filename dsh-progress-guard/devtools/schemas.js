@@ -24,7 +24,14 @@ export const inspectManifest = {
 };
 export const deploymentManifest = {
   id: 'Deployment', description: 'Read-only plugin change preflight: file identity, loaded-module ownership and restart requirements; never installs or applies changes.',
-  methods: [method('preflight', 'Compare installed and source entry files and inspect the runtime replacement plan before changing a plugin.', object({ packageName, installedDirectory: field('string', 'Absolute installed package directory; omitted uses Config packageDir.'), sourceDirectory: field('string', 'Absolute source checkout directory.'), files: { type: 'array', items: { type: 'string' }, description: 'Optional 1-12 relative entry files; default uses manifest entries and patch.' }, maxBytes: bounds.maxBytes }, ['packageName', 'sourceDirectory']))],
+  methods: [method('preflight', 'Compare installed and source entry files and inspect the runtime replacement plan before changing a plugin.', object({
+    packageName,
+    installedDirectory: field('string', 'Absolute installed package directory; omitted uses Config packageDir.'),
+    sourceDirectory: field('string', 'Absolute source checkout directory.'),
+    files: { type: 'array', items: { type: 'string' }, description: 'Optional 1-12 relative entry files; default uses manifest entries and patch.' },
+    summary: field('boolean', 'Return decisions and counts without paths, hashes or individual plugin rows; default false.'),
+    maxBytes: field('integer', 'Provider budget including headroom; default 10000.', { minimum: 800, maximum: 16000 }),
+  }, ['packageName', 'sourceDirectory']))],
 };
 export const sourceManifest = {
   id: 'SourceNav', description: 'Read-only package exports, actual file listings and centered source snippets inside the installed DSH source root, including ASAR.',

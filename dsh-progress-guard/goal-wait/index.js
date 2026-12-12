@@ -7,6 +7,7 @@ import { ReplyText, SOURCE, WaitId, WaitRecord, sameRef, waitProjection } from '
 
 export const name = 'goal-wait';
 export const inject = ['agents', 'goals', 'sessions', 'sessionProjections', 'tools'];
+const MIN_POLL_MS = 250;
 const fail = (message, code = 'GOAL_WAIT_AUTHORITY_REQUIRED') => { throw new HarnessError(message, code); };
 
 function matchesHumanReply(message, wait) {
@@ -22,7 +23,7 @@ function hasPendingReply(agent, wait) {
 
 export const Config = z.object({
   receiptRoots: z.array(z.string()).default([]),
-  receiptPollMs: z.number().int().min(250).max(60000).default(1000),
+  receiptPollMs: z.number().int().min(MIN_POLL_MS).max(60000).default(1000),
   maxReceiptSeconds: z.number().int().min(1).max(3600).default(3600),
 });
 
@@ -30,7 +31,7 @@ export async function apply(ctx, config = {}) {
   const roots = receiptRoots(config.receiptRoots ?? []);
   const pollMs = config.receiptPollMs ?? 1000;
   const maxSeconds = config.maxReceiptSeconds ?? 3600;
-  if (!Number.isSafeInteger(pollMs) || pollMs < 250 || pollMs > 60000 || !Number.isSafeInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > 3600) throw new TypeError('Invalid bounded receipt configuration.');
+  if (!Number.isSafeInteger(pollMs) || pollMs < MIN_POLL_MS || pollMs > 60000 || !Number.isSafeInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > 3600) throw new TypeError('Invalid bounded receipt configuration.');
   const handle = await ctx.sessionProjections.register(waitProjection);
   const observations = new Map();
   const waiting = new Map();
@@ -95,9 +96,13 @@ export async function apply(ctx, config = {}) {
         track(release(agent, hasPendingReply(agent, current) ? 'human' : 'receipt', wait.waitId));
         return;
       }
-      observation.timer = setTimeout(poll, Math.min(pollMs, Math.max(1, wait.receipt.expiresAt - Date.now())));
+      // Leave a chance for a late file when the next regular poll would only expire the wait.
+      const remaining = Math.max(1, wait.receipt.expiresAt - Date.now());
+      const interval = remaining > pollMs ? pollMs : Math.max(MIN_POLL_MS, Math.floor(remaining / 2));
+      observation.timer = setTimeout(poll, Math.min(interval, remaining));
     }
-    ctx.agents.withoutInitiator(() => { observation.timer = setTimeout(poll, Math.min(pollMs, Math.max(1, wait.receipt.expiresAt - Date.now()))); });
+    // Let wait_goal return its registration before a prebound receipt can release it.
+    ctx.agents.withoutInitiator(() => { observation.timer = setTimeout(poll, 0); });
   }
   async function release(agent, kind, waitId) {
     if (!live(agent) || !topLevel(agent)) return;

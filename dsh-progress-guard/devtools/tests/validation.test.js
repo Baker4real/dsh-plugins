@@ -1,9 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ProjectValidationGate, deliveryOwner } from '../validation.js';
+import { apply } from '../index.js';
 
 // Registries expose only list(): DSH 0.2.2-rc.2 has no roots() or isOwnedBy(), so calling either would throw here.
 const liveAgent = (id, header = {}) => ({ id, session: { id, header } });
+
+test('whole-bundle enable follows the same validation path as progress plugin enable', async t => {
+  if (!process.resourcesPath) {
+    process.resourcesPath = process.cwd();
+    t.after(() => { delete process.resourcesPath; });
+  }
+  const target = '@local/dsh-progress-guard';
+  const handlers = new Map();
+  apply({
+    on: (name, handler) => handlers.set(name, handler),
+    effect: start => { const dispose = start(); if (dispose) t.after(dispose); },
+    inject() {},
+    cordisInspect: { register() {} },
+    pluginManager: { listPlugins: async () => [{ moduleName: target, entryId: 'include:progress-guard' }] },
+  });
+  // Stop at validation admission, before the checker could run a process or write a report.
+  const signal = AbortSignal.abort();
+  const allow = { kind: 'allow' }, deny = { kind: 'deny', reason: 'another guard' };
+  const check = (args, decision = allow) => handlers.get('tools/pre-execute')({
+    name: 'plugin_manager', arguments: { action: 'set_bundle', target, ...args }, signal,
+  }, async () => decision);
+  await assert.rejects(check({ action: 'set_plugin', target: 'include:progress-guard', enabled: true }), { name: 'AbortError' });
+  await assert.rejects(check({ enabled: true }), { name: 'AbortError' });
+  await assert.rejects(check({}), { name: 'AbortError' });
+  assert.equal(await check({ enabled: false }), allow);
+  assert.equal(await check({ target: `${target}-other`, enabled: true }), allow);
+  assert.equal(await check({ enabled: true }, deny), deny);
+});
 
 test('a nested subagent attributes delivery to its live top-level creator, while a reviewer incurs no separate gate', () => {
   const root = liveAgent('root');

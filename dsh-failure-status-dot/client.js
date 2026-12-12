@@ -11,11 +11,14 @@ function foldOutcome(state, event) {
   return state;
 }
 
-function failedCompletion(list, statuses, sessionId) {
-  const status = statuses.get(sessionId);
+function stoppedFailure(list, sessionId) {
   return list.projectionsBySession[sessionId]?.values.failureStatusDot === true
-    && list.byId[sessionId]?.running === false
-    && status?.completionUnread === true
+    && list.byId[sessionId]?.running === false;
+}
+
+function unreadCompletion(statuses, sessionId) {
+  const status = statuses.get(sessionId);
+  return status?.completionUnread === true
     && status.running !== true
     && status.pendingInteraction === undefined;
 }
@@ -29,12 +32,12 @@ function rowStyles(sessionId) {
 
 
     function FailureDotStyle({ sessionId, useSessions, useSessionStatus }) {
-      const list = useSessions(value => value);
-      const statuses = useSessionStatus(value => value);
-      if (!failedCompletion(list, statuses, sessionId)) return null;
-      return React.createElement('style', {
+      const failed = useSessions(list => stoppedFailure(list, sessionId));
+      const unread = useSessionStatus(statuses => unreadCompletion(statuses, sessionId));
+      const visible = failed && unread;
+      return React.useMemo(() => visible ? React.createElement('style', {
         'data-dsh-failure-dot': sessionId,
-      }, rowStyles(sessionId));
+      }, rowStyles(sessionId)) : null, [visible, sessionId]);
     }
 
     return {

@@ -45,6 +45,8 @@ node --test scripts/workbench-release.test.mjs
 
 ## 宿主升级检查
 
+十个自有插件共用[桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)。从仓库根运行 `node scripts/check-compat.mjs` 做便携回归，安装桌面版后加 `--desktop` 核对实际 ASAR 和四个预设。完整本地提交前检查为 `node scripts/pre-commit.mjs --all`，不包含 `--desktop`。这两种检查都不替代插件管理器回执和新会话验收。
+
 在运行中的 DSH Shell 使用 `scripts/Invoke-DshSkillPointerCheck.ps1 -SkillFile <宿主 override 的 SKILL.md>` 检查实际安装的文档和模板入口。该检查使用安装自带的 Electron 读取 ASAR，从现行 dsh-doc 的表提取必需入口，断链或版本不一致会以非零退出。`dsh-progress-guard/devtools/scripts/check.mjs` 在发现现役宿主 override 时也执行同一检查。报告与临时测试数据放在仓库外。
 
 ## 开发

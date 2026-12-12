@@ -82,14 +82,19 @@ test('a managed replacement plan remains a candidate and does not prove applicat
   assert.equal(result.page.status, 'not-verified');
 });
 
-test('the verified rc.2 and rc.3 runtimes use the same read-only plan as rc.1', async () => {
-  for (const hmrVersion of ['0.2.2-rc.2', '0.2.2-rc.3']) {
+test('verified prereleases use the same read-only plan as rc.1', async () => {
+  for (const hmrVersion of ['0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5']) {
     const f = fixture({ hmrVersion });
     const result = await f.inspector.inspect(f.input);
     assert.equal(result.management.status, 'unmanaged');
     assert.equal(result.management.version, hmrVersion);
     assert.equal(f.calls.length, 1);
   }
+  const managed = fixture({ hmrVersion: '0.2.2-rc.5', pending: null });
+  assert.equal((await managed.inspector.inspect(managed.input)).requirements.host, 'live-reload-candidate');
+  const unverified = fixture({ hmrVersion: '0.2.2-rc.4' });
+  assert.equal((await unverified.inspector.inspect(unverified.input)).requirements.host, 'unknown');
+  assert.equal(unverified.calls.length, 0);
 });
 
 test('unsupported runtime, unavailable module cache and failed planning remain unknown', async () => {
@@ -118,6 +123,33 @@ test('same bytes are not claimed for missing or changed entry files', async () =
   const missing = await f.inspector.inspect(f.input);
   assert.equal(missing.files.sameBytes, null);
   assert.ok(missing.files.entries.some(row => row.file === './client.js' && row.source.error === 'ENOENT'));
+});
+
+test('summary keeps deployment decisions under a small budget without exposing paths or hashes', async () => {
+  const f = fixture();
+  const full = await f.inspector.inspect(f.input);
+  const summary = await f.inspector.inspect({ ...f.input, summary: true, maxBytes: 1500 });
+  assert.equal(summary.summary, true);
+  assert.deepEqual(summary.requirements, full.requirements);
+  assert.equal(summary.requirements.host, 'restart-required');
+  assert.equal(summary.identity.relationship, 'symlink-to-source');
+  assert.equal(summary.files.sameBytes, true);
+  assert.equal(summary.files.checked, 3);
+  assert.equal(summary.page.status, 'not-verified');
+  assert.equal(summary.inventory.enabled, true);
+  assert.equal(summary.management.reason, 'unmanaged-plugin');
+  assert.doesNotMatch(JSON.stringify(summary), /fixture|sha256|DO_NOT_RETURN/);
+  assert.equal(f.calls.length, 2);
+  const copy = fixture({ linked: false, pending: null });
+  copy.files.delete(join(copy.sourceDirectory, 'client.js'));
+  const incomplete = await copy.inspector.inspect({ ...copy.input, summary: true });
+  assert.equal(incomplete.files.sameBytes, null);
+  assert.equal(incomplete.files.unreadable, 1);
+  copy.files.set(join(copy.sourceDirectory, 'index.js'), 'modified');
+  const mismatch = await copy.inspector.inspect({ ...copy.input, summary: true });
+  assert.equal(mismatch.files.sameBytes, false);
+  assert.equal(mismatch.files.different, 1);
+  await assert.rejects(copy.inspector.inspect({ ...copy.input, summary: 'false' }), /invalid-summary/);
 });
 
 test('invalid file paths, escaping symlinks, mismatched package identity and insufficient budgets fail closed', async () => {

@@ -143,6 +143,8 @@ export function apply(ctx) {
         try { relevant = sameProject(await realpath(args.target), await realpath(PROJECT)); }
         catch { /* The manager reports an invalid unrelated target itself. */ }
       }
+    } else if (args.action === 'set_bundle' && args.enabled !== false) {
+      relevant = args.target === PACKAGE;
     } else if (args.action === 'set_plugin' && args.enabled !== false) {
       relevant = (await ctx.pluginManager.listPlugins()).some(row => row.moduleName === PACKAGE && row.entryId === args.target);
     }

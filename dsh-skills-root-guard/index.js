@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 
 function isWindowsAbsolute(path) {
   return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
@@ -16,9 +16,14 @@ function absolutePath(filePath, cwd) {
   return resolve(cwd, filePath);
 }
 
+const DEFAULT_SKILLS_ROOT = 'D:\\agents\\skills-manager\\skills';
+const DEFAULT_GUARDED_ENTRY = 'D:\\Codex\\.codex\\scripts\\install-skill-guarded.ps1';
 
-const SKILLS_ROOT = 'D:\\agents\\skills-manager\\skills';
-const GUARDED_ENTRY = 'D:\\Codex\\.codex\\scripts\\install-skill-guarded.ps1';
+function configuredPath(value, fallback) {
+  if (typeof value !== 'string' || !value.trim()) return fallback;
+  const path = value.trim();
+  return isWindowsAbsolute(path) || (process.platform !== 'win32' && posix.isAbsolute(path)) ? path : fallback;
+}
 
 async function canonicalPath(filePath, cwd) {
   const absolute = absolutePath(filePath, cwd);
@@ -31,10 +36,10 @@ async function canonicalPath(filePath, cwd) {
   catch { return absolute; }
 }
 
-function isInsideSkillsRoot(path) {
-  const normalized = path.replace(/\//g, '\\');
-  return normalized.toLowerCase().startsWith(SKILLS_ROOT.toLowerCase() + '\\')
-    || normalized.toLowerCase() === SKILLS_ROOT.toLowerCase();
+function isInsideSkillsRoot(path, root) {
+  const paths = isWindowsAbsolute(root) ? win32 : posix;
+  const relative = paths.relative(root, path);
+  return relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative);
 }
 
 function isInsideAsar(path) {
@@ -43,7 +48,10 @@ function isInsideAsar(path) {
 
 export const inject = ['workingDirectory'];
 
-export function apply(ctx) {
+export function apply(ctx, config = {}) {
+  const skillsRoot = configuredPath(config.skillsRoot, DEFAULT_SKILLS_ROOT);
+  const guardedEntry = configuredPath(config.guardedEntry, DEFAULT_GUARDED_ENTRY);
+  const physicalRoot = skillsRoot === DEFAULT_SKILLS_ROOT ? skillsRoot : canonicalPath(skillsRoot);
   ctx.on('tools/pre-execute', async (exec, next) => {
     const decision = await next();
     if (decision.kind !== 'allow') return decision;
@@ -71,12 +79,12 @@ export function apply(ctx) {
     const cwd = exec.agent ? ctx.workingDirectory.get(exec.agent.session) : undefined;
     if (!isAnyAbsolute(filePath) && !cwd) return decision;
 
-    if (!isInsideSkillsRoot(await canonicalPath(filePath, cwd))) return decision;
+    if (!isInsideSkillsRoot(await canonicalPath(filePath, cwd), await physicalRoot)) return decision;
 
     return {
       kind: 'deny',
-      reason: `直接写入现役 skills 根（${SKILLS_ROOT}）被拦截。` +
-        `skill 的安装、更新和重写只能走受管入口 ${GUARDED_ENTRY}（先 --dry-run 再 apply）。` +
+      reason: `直接写入现役 skills 根（${skillsRoot}）被拦截。` +
+        `skill 的安装、更新和重写只能走受管入口 ${guardedEntry}（先 --dry-run 再 apply）。` +
         '请先在候选目录里改好，再用受管入口安装。',
     };
   });

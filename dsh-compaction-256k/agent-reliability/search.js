@@ -1,3 +1,9 @@
+const MIN_QUERIES = 1;
+const MAX_QUERIES = 4;
+const MAX_QUERY_LENGTH = 2000;
+const NONBLANK = /\S/;
+const QUERY_LIMITS = `${MIN_QUERIES}–${MAX_QUERIES} nonempty queries, each at most ${MAX_QUERY_LENGTH} characters`;
+
 export function initialSearchHealth() {
   return { backend: 'existing-magpie-exa', state: 'untested', code: null, checkedAt: null };
 }
@@ -16,6 +22,16 @@ export function createExaSearchTool(original, runConfiguredMcp, health) {
   return {
     ...original,
     description: 'Search using the already-configured Exa MCP connection. Returns bounded source excerpts and URLs; failures report backend health without changing credentials or endpoints.',
+    parameters: {
+      type: 'object', required: ['queries'],
+      properties: {
+        queries: {
+          type: 'array', minItems: MIN_QUERIES, maxItems: MAX_QUERIES,
+          items: { type: 'string', minLength: 1, maxLength: MAX_QUERY_LENGTH, pattern: NONBLANK.source },
+          description: `${QUERY_LIMITS} before trimming. Returns one result group per distinct query after trimming, in first-seen order.`,
+        },
+      },
+    },
     output: {
       schema: {
         type: 'object', additionalProperties: false,
@@ -28,7 +44,10 @@ export function createExaSearchTool(original, runConfiguredMcp, health) {
       presentationMeta: () => ({ agentReliability: { version: 1, sources: [] } }),
     },
     async execute(args, exec) {
-      if (!Array.isArray(args?.queries) || args.queries.length < 1 || args.queries.length > 4 || args.queries.some(query => typeof query !== 'string' || !query.trim() || query.length > 2000)) throw new Error('web_search requires 1–4 nonempty queries, each at most 2000 characters');
+      if (!Array.isArray(args?.queries) || args.queries.length < MIN_QUERIES || args.queries.length > MAX_QUERIES
+        || args.queries.some(query => typeof query !== 'string' || !NONBLANK.test(query) || query.length > MAX_QUERY_LENGTH)) {
+        throw new Error(`web_search requires ${QUERY_LIMITS}`);
+      }
       exec.signal.throwIfAborted();
       const searches = [];
       try {

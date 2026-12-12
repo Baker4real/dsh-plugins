@@ -45,10 +45,8 @@ export async function* filterRepeatedProgressStream(stream, previousText, onDrop
   if (!previousText || previousText.length < 40 || previousText.length > 2000) { yield* stream; return; }
   const buffered = [];
   let candidate = true, text = '', textBlocks = 0, hasTool = false;
-  const flush = async function* () { while (buffered.length) yield buffered.shift(); };
   for await (const chunk of stream) {
     if (!candidate) { yield chunk; continue; }
-    buffered.push(chunk);
     if (chunk.type === 'block-start') {
       if (chunk.blockType === 'text') textBlocks++;
       else if (chunk.blockType === 'tool-call') hasTool = true;
@@ -64,6 +62,12 @@ export async function* filterRepeatedProgressStream(stream, previousText, onDrop
     else if (chunk.type === 'block-end' && !['text', 'reasoning'].includes(chunk.block?.type)) candidate = false;
     else if (chunk.type === 'tool-call-delta') hasTool = true;
     if (textBlocks > 1) candidate = false;
+    // Only a text frame can be dropped. Keep subsequent chunks in order until the decision.
+    if (!buffered.length && !textBlocks && chunk.type !== 'text-delta') {
+      yield chunk;
+      continue;
+    }
+    buffered.push(chunk);
     if (chunk.type === 'finish') {
       if (candidate && hasTool && chunk.reason?.kind === 'tool-calls' && textBlocks === 1 && text.trim() === previousText) {
         for (const pending of buffered) {
@@ -73,11 +77,15 @@ export async function* filterRepeatedProgressStream(stream, previousText, onDrop
           yield pending;
         }
         onDrop?.();
-      } else yield* flush();
+      } else yield* buffered;
+      buffered.length = 0;
       candidate = false;
       continue;
     }
-    if (!candidate) yield* flush();
+    if (!candidate) {
+      yield* buffered;
+      buffered.length = 0;
+    }
   }
-  if (candidate) yield* flush();
+  yield* buffered;
 }

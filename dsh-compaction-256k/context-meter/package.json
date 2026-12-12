@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-compaction-context-meter",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Show the current session's remaining automatic-compaction capacity in the composer dock.",
@@ -12,6 +12,7 @@
   },
   "files": [
     "index.js",
+    "budget.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

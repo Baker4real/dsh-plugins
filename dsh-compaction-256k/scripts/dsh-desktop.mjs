@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { runCheckProcess } from "./run-check-process.mjs";
 
 const MAX_PROJECTIONS = 50;
-const SETTINGS_FIELDS = ["available", "auto", "thresholdTokens", "thresholdRatio", "headroomTokens", "modelPolicies", "provider", "model"];
+const SETTINGS_FIELDS = ["available", "auto", "thresholdTokens", "thresholdRatio", "headroomTokens", "modelPolicies", "provider", "model", "preset", "maxTokens", "contextWindow"];
 const PRESSURE_FIELDS = ["contextWindow", "pressureTokens", "surfaceTokens", "sampledSurfaceTokens"];
 const pick = (value, fields) => Object.fromEntries(fields.filter((field) => Object.hasOwn(value, field)).map((field) => [field, value[field]]));
 

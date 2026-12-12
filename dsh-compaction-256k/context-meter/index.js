@@ -1,26 +1,14 @@
 import { z } from "zod";
+import { pressureBudget } from "./budget.js";
 
-const DEFAULT_THRESHOLD_TOKENS = 256 * 1024;
-const DEFAULT_THRESHOLD_RATIO = 0.8;
-const DEFAULT_HEADROOM_TOKENS = 65_536;
 const ENGINE_PACKAGE = "@local/dsh-compaction-256k";
 
-const policySchema = z.object({
-  provider: z.string(),
-  model: z.string(),
-  thresholdRatio: z.number().optional(),
-  headroomTokens: z.number().int().min(0).optional(),
-});
-
 const stateSchema = z.object({
-  available: z.boolean(),
-  auto: z.boolean().optional(),
-  thresholdTokens: z.number().int().min(1).optional(),
-  thresholdRatio: z.number().optional(),
-  headroomTokens: z.number().int().min(0).optional(),
-  modelPolicies: z.array(policySchema).optional(),
+  preset: z.string(),
   provider: z.string().optional(),
   model: z.string().optional(),
+  maxTokens: z.number().int().min(0).optional(),
+  contextWindow: z.number().int().min(1).optional(),
 });
 
 const viewSchema = z.object({
@@ -28,10 +16,12 @@ const viewSchema = z.object({
   thresholdTokens: z.number().int().min(1).optional(),
   thresholdRatio: z.number().optional(),
   headroomTokens: z.number().int().min(0).optional(),
+  effectiveThresholdTokens: z.number().int().min(1).nullable().optional(),
 });
 
 function flattenRows(rows, found = []) {
   for (const row of rows) {
+    if (row.disabled === true) continue;
     if (row.group === true) flattenRows(row.config, found);
     else found.push(row);
   }
@@ -50,39 +40,37 @@ function engineConfig(ctx, preset = "standard") {
 export function createCompactionSettingsProjection(ctx) {
   return {
     key: "compactionSettings",
-    stateVersion: 1,
+    // v1 persisted installation settings. Replay the log once to recover only session facts.
+    stateVersion: 2,
     stateSchema,
     init(header) {
-      const config = engineConfig(ctx, header.agentPreset);
-      if (config === undefined) return { available: false };
-      return {
-        available: true,
-        auto: config.auto ?? true,
-        thresholdTokens: config.thresholdTokens ?? DEFAULT_THRESHOLD_TOKENS,
-        thresholdRatio: config.thresholdRatio ?? DEFAULT_THRESHOLD_RATIO,
-        headroomTokens: config.headroomTokens ?? DEFAULT_HEADROOM_TOKENS,
-        modelPolicies: config.modelPolicies ?? [],
-      };
+      return { preset: header.agentPreset ?? "standard" };
     },
     apply(state, event) {
-      if (!state.available || event.type !== "request/header") return state;
-      const { provider, model } = event.data.header.config;
-      if (provider === state.provider && model === state.model) return state;
-      return { ...state, provider, model };
+      if (event.type === "request/context") {
+        const { provider, model, contextWindow } = event.data;
+        if (provider !== state.provider || model !== state.model || state.contextWindow === contextWindow) return state;
+        const next = { ...state };
+        if (contextWindow === undefined) delete next.contextWindow;
+        else next.contextWindow = contextWindow;
+        return next;
+      }
+      if (event.type !== "request/header") return state;
+      const { provider, model, maxTokens } = event.data.header.config;
+      const sameRoute = provider === state.provider && model === state.model;
+      if (sameRoute && maxTokens === state.maxTokens) return state;
+      const next = { preset: state.preset, provider, model };
+      if (maxTokens !== undefined) next.maxTokens = maxTokens;
+      if (sameRoute && state.contextWindow !== undefined) next.contextWindow = state.contextWindow;
+      return next;
     },
     wire: {
       viewSchema,
       view(state) {
-        if (!state.available) return { auto: false };
-        const policy = state.modelPolicies.find(
-          (item) => item.provider === state.provider && item.model === state.model,
-        );
-        return {
-          auto: state.auto,
-          thresholdTokens: state.thresholdTokens,
-          thresholdRatio: policy?.thresholdRatio ?? state.thresholdRatio,
-          headroomTokens: policy?.headroomTokens ?? state.headroomTokens,
-        };
+        const config = engineConfig(ctx, state.preset);
+        if (config === undefined || config.auto === false) return { auto: false };
+        const { settings, effective, valid } = pressureBudget(config, state, state.contextWindow, state.maxTokens);
+        return { auto: true, ...settings, effectiveThresholdTokens: valid ? effective : null };
       },
       summary: false,
     },

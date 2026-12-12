@@ -16,13 +16,13 @@ tags: [dsh, inspect, source, validation, retro]
 | 平台 / Provider.方法 | 输入与用途 |
 |---|---|
 | Host / `Runtime.status` | `packageName` 精确包名。分别返回 Host `enabled`、`fiberPhase`、Config schema 状态、`configSchemas[].packageDir` 和 Client graph revision；`pageTool.available` 表示当前 Agent 在重启或重载后能否解析到 `dsh_page`。可用 `offset`、`limit` 分页。原始 `Config.listConfigs` 目录行没有 `packageDir`；`dsh_inspect` 对不超过 5 行的结果补上它，entry 默认省略 schema，要 schema 时传 `includeSchema: true`。 |
-| Client / `Runtime.status` | `packageName`；可选 `slot`、`entryKey`、`sessionId`。不传 `slot` 时 `slot` 为 null，`registrations` 只含这个包自己的占用（registrant 或 id 前缀）。传了 `slot` 才返回该槽获胜者。`renderErrors` 另列当前会话的 RenderBoundary 上报，含 boundaryId、scope、session/tab、message、componentStack、observedAt；最多 20 条，恢复或卸载时清除。 |
+| Client / `Runtime.status` | `packageName`；可选 `slot`、`entryKey`、`sessionId`。不传 `slot` 时 `slot` 为 null，`registrations` 按 registrant 或 id 前缀匹配。失败红点与压缩余量使用短 id，另以已加载模块、准确槽名和 id 联合识别，保留原 registrant。传了 `slot` 才返回该槽获胜者；未激活的占用不算获胜。`renderErrors` 另列当前会话的 RenderBoundary 上报，含 boundaryId、scope、session/tab、message、componentStack、observedAt；最多 20 条，恢复或卸载时清除。 |
 | Client / `Desktop.inspectElement` | `selector` 必须唯一且可见。返回真实 rect、上/中/下 CSS 点、DPR、`elementFromPoint` 命中归属、白名单计算样式和标题栏/Popover 状态；`paint.color`、`paint.backgroundColor` 为目标实际计算颜色，SVG 目标另带 `paint.fill`。不返回 DOM 正文。 |
 | Host / `Desktop.hitTest` | `handle`、`x`、`y`、`devicePixelRatio`。仅接受 Host 父进程（Desktop 主进程）拥有的 HWND；将 selector 点换算为物理客户区坐标，使用 `ClientToScreen` 与带 1 秒上限的 `WM_NCHITTEST`；不激活窗口或发送输入。 |
 | Host / `Runtime.checks` | 空对象；只读最近一次自动校验的阶段、源文件指纹和报告路径，本查询不触发校验。 |
 | Host / `Inspect.providers` | `offset`、`limit`、可选 `platform`。仅返回 Provider 用途和方法名称。 |
 | Host / `Inspect.provider` | `platform`、`provider`、`method`、可选 `maxBytes`。返回一个已发现方法的完整输入/输出 schema。 |
-| Host / `Deployment.preflight` | `packageName`、`sourceDirectory`，可选 `installedDirectory`、`files`、`maxBytes`。比较文件身份/入口 hash，并读取 HMR 的替换规划；不执行安装或替换。 |
+| Host / `Deployment.preflight` | `packageName`、`sourceDirectory`，可选 `installedDirectory`、`files`、`summary`、`maxBytes`。`summary: true` 保留身份关系、版本、差异计数、模块归属和重启判定，不输出路径、散列和插件行。默认明细，Provider 预算默认 10000 字节；不执行安装或替换。 |
 | Client / `Page.inspect` | 必须 `url`；默认也要求 `sessionId`。`active: true` 在同一次同步快照中读取当前主会话，不能再传 sessionId，返回完整身份与当前会话的 renderErrors；无活动主会话时为 not-ready。其他可选 `pageId`、`documentId`、`graphRevision`、`packageName`、`selector`。对不上时只返回该页 origin 和 pathname，不返回 pageId 或模块代次。 |
 | Host / `Inspect.services` | `platform`，可选 `offset`、`limit`、`refresh`、`maxBytes`。返回当前 Agent 可见的 Service 和方法名称。 |
 | Host / `Inspect.method` | `platform`、`service`、`method`；默认不带类型，`includeTypes: true` 时仅带选定方法可达的声明。 |
@@ -62,7 +62,7 @@ Inspect 合同缓存按 Agent 隔离，最多保留 30 秒，并随 Client graph
 
 ## 只读替换规划边界
 
-`Deployment.preflight` 在安装前读取真实目录、清单与入口文件，`patchId` 不作热更新依据。对已核验的 `@deepseek-ai/dsh-hmr@0.2.2-rc.1`、`0.2.2-rc.2` 与 `0.2.2-rc.3`（三版 `lib/index.js` 字节相同），使用其 `loadedUrls`、`hasEsmCache` 和明确只读的 `planReplacement`；只规划安装包内已加载模块，不调用 `stopPlanned`、`reconcileProfile`、evict 或安装动作。版本/能力/缓存/规划证据不足时返回 `unknown`。结果不覆盖包迁移、后续激活成败或页面验收；每次实际变更仍读 `application`/`nextStep`。
+`Deployment.preflight` 在安装前读取真实目录、清单与入口文件，`patchId` 不作热更新依据。对已核验的 `@deepseek-ai/dsh-hmr` 版本 `0.2.2-rc.1`、`0.2.2-rc.2`、`0.2.2-rc.3`、`0.2.2-rc.5`，使用其 `loadedUrls`、`hasEsmCache` 和明确只读的 `planReplacement`；只规划安装包内已加载模块，不调用 `stopPlanned`、`reconcileProfile`、evict 或安装动作。版本/能力/缓存/规划证据不足时返回 `unknown`。结果不覆盖包迁移、后续激活成败或页面验收；每次实际变更仍读 `application`/`nextStep`。
 
 ## Desktop DOM 与原生命中
 
@@ -103,7 +103,7 @@ Config 的 `status: absent` 仅表示插件没有声明 Config schema。它不�
 
 结束时必须等待进程树退出和 CDP 端口释放，身份不符直接失败。`status: "ready"` 仅证明隔离实例离开加载页且 renderer 存活，不代表正式客户端界面已回读。临时目录含隔离运行时生成的本地凭据；工具不自动删除，需另行取得精确目标的清理授权。
 
-开发工具会在 Agent 安装或重新启用进度插件前执行相同校验；成功后仍需页面运行态验收。源码写入与安装动作归属于发起它的顶层 Agent，独立只读审查不承担另一个 Agent 的页面检查。交付时复核源码指纹和实际 Client 版本；源码在检查中变化、Host 测试失败、Client 未连接或未挂载时均不能通过。失败只给当前 Turn 一次纠偏机会，继续失败则终止该次交付，避免无限续步。
+开发工具会在 Agent 安装或重新启用进度插件前执行相同校验，包括 `set_plugin` 启用单行和 `set_bundle` 启用整包；禁用不触发。成功后仍需页面运行态验收。源码写入与安装动作归属于发起它的顶层 Agent，独立只读审查不承担另一个 Agent 的页面检查。交付时复核源码指纹和实际 Client 版本；源码在检查中变化、Host 测试失败、Client 未连接或未挂载时均不能通过。失败只给当前 Turn 一次纠偏机会，继续失败则终止该次交付，避免无限续步。
 
 CLI 与 Client 验收分开：安装前允许 Client 标记为 deferred；交付前必须确认进度插件实际获胜、没有已记录的模块或 Slot 错误，且加载的 revision 与 Host 广告相同。已通过且源码未变的 CLI 结果可以复用，Client 仍每次复查。检查进程有输出和时间上限；Windows 取消或超时会清理其自有进程树。
 

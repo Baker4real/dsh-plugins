@@ -54,6 +54,34 @@ test('status without a slot lists that package and does not borrow another slot 
   assert.equal(named.registrations, undefined);
 });
 
+test('Runtime attributes loaded local list cells by exact slot and id without inventing winners', async () => {
+  const cells = [
+    ['@local/dsh-failure-status-dot', 'sidebar.session.row.trailing', 'failure-status-dot'],
+    ['@local/dsh-compaction-context-meter', 'conversation.composer.dock', 'compaction-remaining'],
+  ];
+  let declaration, runtime;
+  const script = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+  vm.runInNewContext(script, { window: { __ModuleLoader__: { load(value) { declaration = value; } } } });
+  const modules = { manifest: { modules: cells.map(([id]) => ({ id })) }, loadCache: new Set(), entries: { state: { getSnapshot: () => ({ failures: [] }) } } };
+  const nodes = cells.map(([, name, id]) => ({ type: 'slot', name, occupants: [{ id, registrant: 'WC', active: true }] }));
+  declaration.factory().apply({
+    get: key => key === 'modules' ? modules : undefined,
+    slots: { onEntryError: () => () => {}, snapshot: () => [...nodes, { ...nodes[0], name: 'unrelated' }] },
+    effect: fn => fn(),
+    inject: (_, fn) => fn({ effect: start => start(), cordisInspect: { register(provider) { if (provider.manifest.id === 'Runtime') runtime = provider; } } }),
+  });
+  for (const [packageName, slot, id] of cells) {
+    const query = extra => runtime.query('status', { packageName, ...extra });
+    assert.equal(query().registrations.length, 0);
+    modules.loadCache.add(packageName);
+    assert.deepEqual(Array.from(query().registrations, row => [row.slot, row.id]), [[slot, id]]);
+    assert.equal(query({ slot }).slot.winner.registrant, 'WC');
+    nodes.find(row => row.name === slot).occupants[0].active = false;
+    assert.equal(query().registrations[0].active, false);
+    assert.equal(query({ slot }).slot.winner, null);
+  }
+});
+
 test('Runtime exposes bounded RenderBoundary errors and clears them on recovery', async () => {
   let declaration;
   const registrations = [];

@@ -76,6 +76,46 @@ test("thresholdTokens configures an absolute trigger without replacing the offic
   assert.equal(reached.compactCalls(), 1);
 });
 
+test("128K on a 1M model adapts only implicit retention during pressure and model switches", async () => {
+  const signal = new AbortController().signal;
+  const route = { provider: "test", model: "test" };
+  for (const switching of [false, true]) {
+    const f = fixture(1_048_576, 131_071, { thresholdTokens: 131_072, retainTokens: undefined });
+    f.header.config.maxTokens = 65_536;
+    assert.equal(await f.engine.compactPressure(f.agent, f.header, signal, switching), null);
+    f.measurement.totalTokens = 131_072;
+    f.measurement.nodes[0].tokens = 100_000;
+    f.measurement.nodes[1].tokens = 31_072;
+    await f.engine.compactPressure(f.agent, f.header, signal, switching);
+    assert.deepEqual(f.ranges, [[0, 0]]);
+  }
+  for (const explicit of [{ retainRatio: 0.16 }, { modelPolicies: [{ ...route, retainRatio: 0.16 }] }]) {
+    const f = fixture(1_048_576, 1_000, { thresholdTokens: 131_072, retainTokens: undefined, ...explicit });
+    f.header.config.maxTokens = 65_536;
+    await assert.rejects(f.engine.compactPressure(f.agent, f.header, signal, true), /retainTokens \(157286\).*131072/);
+  }
+  for (const config of [{ retainTokens: 131_072 }, { modelPolicies: [{ ...route, retainTokens: 131_073 }] }]) {
+    assert.throws(() => fixture(1_048_576, 1_000, { thresholdTokens: 131_072, ...config }), /retainTokens.*thresholdTokens/);
+  }
+});
+
+test("the installed engine admits a model switch using its adapter default output reservation", async () => {
+  const signal = new AbortController().signal;
+  const target = { provider: "test", model: "large" };
+  for (const explicit of [false, true]) {
+    const hooks = new Map();
+    const { ctx, agent } = fixture(1_048_576, 1_000);
+    ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 1_048_576 }, defaultMaxTokens: 65_536 });
+    ctx.on = (key, fn) => hooks.set(key, fn);
+    new ConfigurableThresholdCompactionEngine(ctx, { thresholdTokens: 131_072,
+      ...(explicit ? { retainRatio: 0.16 } : {}),
+    });
+    const switching = hooks.get("agent/request")({ agent, signal }, async () => target);
+    if (explicit) await assert.rejects(switching, /retainTokens \(157286\).*131072/);
+    else assert.equal(await switching, target);
+  }
+});
+
 test("a route policy cannot overwrite an earlier absolute trigger", async () => {
   const { engine, agent, header, compactCalls } = fixture(1_048_576, 262_144, {
     modelPolicies: [{ provider: "test", model: "test", thresholdRatio: 0.5 }],
@@ -104,6 +144,15 @@ test("a non-binding absolute threshold is behaviorally identical to the official
     const localResult = await local.engine.compactPressure(local.agent, local.header, new AbortController().signal, false);
     assert.deepEqual(localResult, officialResult);
     assert.deepEqual(local.ranges, official.ranges);
+  }
+});
+
+test("an existing official budget conflict is not masked by default retention scaling", async () => {
+  for (const Engine of [BasicCompactionEngine, ConfigurableThresholdCompactionEngine]) {
+    const f = fixture(131_072, 1000, { retainTokens: undefined }, Engine);
+    f.header.config.maxTokens = 57_344;
+    await assert.rejects(f.engine.compactPressure(f.agent, f.header, new AbortController().signal, true),
+      /retainTokens \(11796\).*8192/);
   }
 });
 

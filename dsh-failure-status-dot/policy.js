@@ -6,11 +6,14 @@ export function foldOutcome(state, event) {
   return state;
 }
 
-export function failedCompletion(list, statuses, sessionId) {
-  const status = statuses.get(sessionId);
+export function stoppedFailure(list, sessionId) {
   return list.projectionsBySession[sessionId]?.values.failureStatusDot === true
-    && list.byId[sessionId]?.running === false
-    && status?.completionUnread === true
+    && list.byId[sessionId]?.running === false;
+}
+
+export function unreadCompletion(statuses, sessionId) {
+  const status = statuses.get(sessionId);
+  return status?.completionUnread === true
     && status.running !== true
     && status.pendingInteraction === undefined;
 }

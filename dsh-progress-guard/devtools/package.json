@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-devtools",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Bounded discovery, verified native diagnostics and identity-bound page inspection, activation and refresh.",

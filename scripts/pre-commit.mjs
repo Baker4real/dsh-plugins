@@ -1,40 +1,49 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const args = new Set(process.argv.slice(2));
-const runAll = args.has('--all');
-
-function run(command, commandArgs, cwd = root) {
-  execFileSync(command, commandArgs, { cwd, stdio: 'inherit', windowsHide: true });
-}
+import { bundles, root } from './compat-matrix.mjs';
+import { verifyWorkspace } from './compat-inputs.mjs';
 
 function stagedFiles() {
-  const out = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACDMR'], {
+  // Keep deletions; a rename across package boundaries must select BOTH packages.
+  const out = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {
     cwd: root,
     encoding: 'utf8',
     windowsHide: true,
   });
-  return out.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  return out.split('\0').filter(Boolean);
 }
 
-const files = runAll ? [] : stagedFiles();
-if (!runAll && !files.length) process.exit(0);
-
-const needsSourceCheck = runAll || files.some(file => /\.(?:[cm]?js)$|package\.json$|pnpm-lock\.yaml$/u.test(file));
-if (needsSourceCheck) {
-  console.log('[pre-commit] running scripts/check-source.mjs');
-  run(process.execPath, [join(root, 'scripts', 'check-source.mjs')]);
-}
+const mainCompaction = file => file.startsWith('dsh-compaction-256k/')
+  && !file.startsWith('dsh-compaction-256k/agent-reliability/')
+  && !file.startsWith('dsh-compaction-256k/daily-update-guards/');
 
 const targets = [
+  {
+    name: 'source',
+    match: file => /\.(?:[cm]?js)$|package\.json$|pnpm-lock\.yaml$/u.test(file),
+    cwd: root,
+    args: ['scripts/check-source.mjs'],
+  },
   {
     name: 'workbench-release',
     match: file => /^scripts\/workbench-release(?:\.test)?\.mjs$/.test(file) || file === 'scripts/pre-commit.mjs',
     cwd: root,
     args: ['--test', 'scripts/workbench-release.test.mjs'],
+  },
+  {
+    name: 'desktop-compatibility (portable SDK)',
+    match: file => bundles.some(({ dir }) => file.startsWith(`${dir}/`))
+      || /^scripts\/(?:.*compat.*|.*matrix.*|pre-commit|check-source)\.mjs$/.test(file)
+      || file === '.github/workflows/check.yml',
+    cwd: root,
+    args: ['scripts/check-compat.mjs'],
+  },
+  {
+    name: 'agent-reliability SDK pins',
+    match: file => file.startsWith('dsh-compaction-256k/agent-reliability/'),
+    cwd: root,
+    args: ['scripts/check-compat.mjs', '--reliability-pins'],
   },
   {
     name: 'dsh-compaction-256k/agent-reliability',
@@ -49,10 +58,14 @@ const targets = [
     args: ['--test', 'daily-update-guards/tests/*.test.js'],
   },
   {
+    name: 'dsh-compaction-256k preset sync',
+    match: mainCompaction,
+    cwd: join(root, 'dsh-compaction-256k'),
+    args: ['scripts/preset-sync.mjs', 'check'],
+  },
+  {
     name: 'dsh-compaction-256k',
-    match: file => file.startsWith('dsh-compaction-256k/')
-      && !file.startsWith('dsh-compaction-256k/agent-reliability/')
-      && !file.startsWith('dsh-compaction-256k/daily-update-guards/'),
+    match: mainCompaction,
     cwd: join(root, 'dsh-compaction-256k'),
     args: ['--test', 'tests/*.test.js'],
   },
@@ -82,9 +95,17 @@ const targets = [
   },
 ];
 
-for (const target of targets) {
-  if (!existsSync(target.cwd)) continue;
-  if (!runAll && !files.some(target.match)) continue;
-  console.log(`[pre-commit] testing ${target.name}`);
-  run(process.execPath, target.args, target.cwd);
+export function preCommitPlan(files, runAll = false) {
+  return targets.filter(target => runAll || files.some(target.match));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const runAll = process.argv.includes('--all');
+  const plan = preCommitPlan(runAll ? [] : stagedFiles(), runAll);
+  if (plan.length) verifyWorkspace(root, () => {
+    for (const target of plan) {
+      console.log(`[pre-commit] testing ${target.name}`);
+      execFileSync(process.execPath, target.args, { cwd: target.cwd, stdio: 'inherit', windowsHide: true });
+    }
+  });
 }

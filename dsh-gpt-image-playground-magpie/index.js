@@ -23,6 +23,7 @@
 
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { StringDecoder } from 'node:string_decoder'
 
 export const name = 'gpt-image-playground-magpie'
 
@@ -46,7 +47,7 @@ const WITHHELD_RESPONSE_HEADERS = new Set(['connection', 'keep-alive', 'transfer
 
 /** 幻灵AI's image links reject non-browser User-Agents (Cloudflare 1010). */
 const DOWNLOAD_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
-const MAX_IMAGE_BYTES = 64 * 1024 * 1024
+const MAX_INLINE_BYTES = 64 * 1024 * 1024
 
 function gatewayBase(config) {
   const configured = typeof config?.gatewayUrl === 'string' ? config.gatewayUrl.trim() : ''
@@ -82,16 +83,27 @@ async function readBody(req) {
   return Buffer.concat(chunks)
 }
 
-async function downloadImage(link, signal) {
+async function downloadImage(link, signal, budget) {
   const target = new URL(link)
   if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error(`unsupported image link scheme ${target.protocol}`)
   const response = await fetch(target, { headers: { 'user-agent': DOWNLOAD_USER_AGENT, accept: 'image/*' }, signal, redirect: 'follow' })
-  if (!response.ok) throw new Error(`image link answered HTTP ${response.status}`)
-  const declared = Number(response.headers.get('content-length'))
-  if (declared > MAX_IMAGE_BYTES) throw new Error(`image is larger than ${MAX_IMAGE_BYTES} bytes`)
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (bytes.length > MAX_IMAGE_BYTES) throw new Error(`image is larger than ${MAX_IMAGE_BYTES} bytes`)
-  return bytes
+  if (!response.ok || Number(response.headers.get('content-length')) > budget.remaining) {
+    await response.body?.cancel()
+    if (!response.ok) throw new Error(`image link answered HTTP ${response.status}`)
+    throw new Error('declared image size exceeds remaining inline budget')
+  }
+  if (!response.body) return ''
+
+  // Carry incomplete base64 triples across chunks without retaining the raw image.
+  const encoder = new StringDecoder('base64')
+  let encoded = ''
+  for await (const chunk of response.body) {
+    // Count decoded bytes even if a later read fails. Throwing cancels the iterator.
+    budget.remaining -= chunk.byteLength
+    if (budget.remaining < 0) throw new Error('image stream exceeds inline budget')
+    encoded += encoder.write(chunk)
+  }
+  return encoded + encoder.end()
 }
 
 /**
@@ -107,11 +119,16 @@ async function inlineImageLinks(text, signal, warn) {
     return text
   }
   const items = Array.isArray(payload?.data) ? payload.data : []
+  const budget = { remaining: MAX_INLINE_BYTES }
   let changed = false
   for (const item of items) {
     if (!item || typeof item !== 'object' || typeof item.url !== 'string' || typeof item.b64_json === 'string') continue
+    if (budget.remaining <= 0) {
+      warn?.('gpt-image-playground-magpie: kept remaining image links, inline budget exhausted')
+      break
+    }
     try {
-      item.b64_json = (await downloadImage(item.url, signal)).toString('base64')
+      item.b64_json = await downloadImage(item.url, signal, budget)
       delete item.url
       changed = true
     } catch (error) {

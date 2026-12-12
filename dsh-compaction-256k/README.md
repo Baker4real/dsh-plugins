@@ -18,22 +18,31 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens)))
 ```
 
-其中 `W` 是模型上下文窗口，`O` 是输出预留。输出预留、headroom、`retainRatio` / `retainTokens`、逐模型策略、工具结果裁剪、摘要、重试、真实溢出恢复和 `/compact` 都继续由官方 `BasicCompactionEngine` 处理。小窗口模型由官方预算提前触发，不再因为放不下固定 256K 而报错。
+其中 `W` 是模型上下文窗口，`O` 是有效请求的输出预留。工具结果裁剪、摘要、重试、真实溢出恢复和 `/compact` 继续由官方 `BasicCompactionEngine` 处理。小窗口模型由官方预算提前触发。
 
-四个预设的引擎行都可以覆盖默认值，例如改为 128K：
+保留量必须严格小于有效触发点。仅当官方预算原本有效、本地绝对上限导致默认保留量越界时，才按有效触发点的 16% 向下取整。固定保留量达到绝对上限会在加载时标出配置位置。显式的 `retainTokens` 或 `retainRatio`（包括显式的 `0.16`）不自动改写；依赖窗口或输出预留的显式冲突、官方预算本身的冲突仍由官方引擎报告，不能切换到预算冲突的模型。
+
+例如 1,048,576 窗口、65,536 输出预留和 128K 阈值下，原默认保留量为 157,286，新版自动调为 20,971。若希望明确保留固定长度，可在引擎行中指定：
 
 ```yaml
 - id: compaction-basic
   name: "@local/dsh-compaction-256k"
   config:
     thresholdTokens: 131072
+    retainTokens: 32768
 ```
 
-`cordis.patch.yml` 在四个预设中显式配置同一个 `thresholdTokens`，当前值只写在该文件里：`tests/preset-patch.test.js` 检查四处一致，`smoke/` 从加载后的 `cordis` 预设读回该值再比对引擎和投影。
+`cordis.patch.yml` 在四个预设中显式配置同一个 `thresholdTokens`。`smoke/` 从加载后的 `cordis` 预设读回该值再比对引擎和投影。`data-compaction-budget="host"` 表示页面收到新版预算，`legacy` 表示仍由旧版 Host 提供配置，不能据此验收新版。
+
+## 同步官方预设
+
+宿主整棵替换预设，因此保留可直接安装的完整 YAML，维护差异集中在 `presets/overlay.mjs`。`node scripts/preset-sync.mjs check` 离线校验四个预设的上游指纹和往返生成结果；`node scripts/preset-sync.mjs check --resources <Desktop resources>` 从已安装的 Web 包读取官方版本和四个源文件再作比对。两者均不修改 profile。
+
+升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，审阅后再更新工作区补丁。不把标准输出重定向到输入补丁本身。阈值以当前补丁中四处一致的值为准；未知的新增预设或未核对的上游改动会阻止生成。
 
 ## 压缩余量 UI
 
-`context-meter/` 是独立 bundle：通过 `compactionSettings` 会话投影读取当前预设实际声明的压缩配置，在输入框下方显示距离有效自动压缩阈值的剩余百分比。百分比使用 `contextPressure` 的当前投影用量；有效阈值取绝对阈值与官方模型预算阈值的较小值，达到或超过阈值时显示 0%。官方上下文卡片没有内部追加点，因此该入口位于同一 dock，不修改官方组件。
+`context-meter/` 是独立 bundle。`compactionSettings` 第 2 版检查点只保存预设名、路由、`request/header` 的输出上限和匹配的 `request/context` 窗口。旧检查点按宿主协议从日志重放，恢复时用当前预设重算，不需要删除记录。同模型修改或清空输出上限也会更新。Host 与引擎使用同一份 `context-meter/budget.js`，将 `effectiveThresholdTokens` 传给输入框下方的余量显示；窗口未知、预算无效或关闭自动压缩时不显示。用量来自 `contextPressure`，达到阈值时显示 0%。仅在新 Client 遇到旧 Host 的升级窗口才保留旧的可选时间线兼容路径。
 
 ## 每日更新工具守卫
 
@@ -80,7 +89,7 @@ DSH 内使用现有 Host `Source.searchFile`。Codex 未暴露该 Provider 时�
 
 - 完整门禁：使用 DSH bundled Node 24+ 运行 `pnpm run check`，覆盖主 bundle、`context-meter/`、`daily-update-guards/`、`smoke/` 的语法和全部测试。仓库 CI 的 `compaction-tests` job 在 windows-latest 用普通 Node 24 跑 `tests/`；`local-bundle-check` 的 5 个测试需要 DSH 自带的 Node 和 pnpm，在普通 Node 下标为跳过。`daily-update-guards/tests/` 的原生预检要调用本机的 `D:/Codex/.codex/scripts/Invoke-CheckedPowerShell.ps1`，不进 CI。这两部分只有本地完整门禁会跑。
 - 运行态：用 Host `Preset.listEntries` 检查四个预设的自定义引擎、阈值配置和诊断。Client `Slots.listSubTree` 只证明 occupant 已注册，不证明数据或 DOM 正确。
-- 会话投影：`node scripts/dsh-desktop.mjs projections [--since <ISO 时间>] [--limit 1..50]` 用普通 Node 只读 `$DSH_HOME`（默认 `~/.dsh`）下的 `storages/session_projcache/sessions/*.json`，按缓存更新时间倒序列出每个会话的创建时间、`agentPreset`、`compactionSettings`、`contextPressure` 和压缩次数，不输出标题、待办、工作目录或消息。它回答「这个会话按什么阈值算、离触发还有多远、压缩过几次」，不证明引擎实例已换新。会话日志 `~/.dsh/sessions/**/session.v4.jsonl.zstd` 是多帧 zstd，Node 24 的 `zlib.zstdDecompressSync` 实测只解出第一帧；读日志全文用 `py -3.14 D:/agents/skills-manager/skills/retro/scripts/transcripts.py`。
+- 会话投影：`node scripts/dsh-desktop.mjs projections [--since <ISO 时间>] [--limit 1..50]` 只读 `$DSH_HOME`（默认 `~/.dsh`）下的会话缓存。第 2 版只保存请求事实、压力与压缩次数，不持久化当前阈值；旧缓存中即便还有阈值，也不能拿它证明运行态。确认当前阈值要核对预设、真实页面 `data-compaction-threshold` 及新会话。会话日志是多帧 zstd，读取用支持多帧的工具。
 - 新会话：安装 `smoke/` 下的一次性 bundle，读取 `D:/agents/run-evidence/dsh-compaction-256k/smoke-result.json`，然后移除 smoke bundle。结果覆盖 Host 引擎、真实 `compactionSettings` 投影，以及紧凑 Inspect 相对原工具的字符缩减；任一失败都不能验收。
 - Retro Host 回归：`smoke/retro/` 是无模型请求的一次性 fixture，验证原生技能目录、完整正文→重复短回执→显式重载、原生定义身份及命令预检正负控制，结果写入 `D:/agents/run-evidence/retro-improvements/20261111/host-smoke.json`。通过 `plugin_manager` 安装后读取结果，再移除 fixture。旧 Host 仍缓存旧模块时保留 `pending-runtime-reload`；须在新 Host 重跑，不以包文件或 applied 状态代替运行代次。fixture 是一次性验收工具，省略库存 locale 和图标。
 - 真实 UI：先打开一个包含余量组件的会话，在已连接且已鉴权的 Harness 页面运行 `node smoke/ui-smoke.mjs`。Desktop 没有可见 URL 时，可临时安装 `smoke/opener/`，它调用官方 handoff 打开鉴权页面但不打印或返回令牌；页面打开后立即移除 opener。脚本优先只读复用页面，读取 `[data-compaction-remaining]` 的百分比、阈值和可见文本；没有现有页面时才打开默认本机地址，并在结束后关闭自己创建的失败标签。鉴权页、首页、缺失元素或非法数值均失败，结果写入 `D:/agents/run-evidence/dsh-compaction-256k/ui-smoke-result.json`。

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply } from '../index.js';
 
-function preExecuteHandler(cwd = 'D:/agents/projects/misc') {
+function preExecuteHandler(cwd = 'D:/agents/projects/misc', config) {
   let handler;
   const ctx = {
     workingDirectory: { get: () => cwd },
@@ -11,7 +11,7 @@ function preExecuteHandler(cwd = 'D:/agents/projects/misc') {
       handler = callback;
     },
   };
-  apply(ctx);
+  apply(ctx, config);
   return handler;
 }
 
@@ -86,4 +86,48 @@ test('does not replace a downstream denial', async () => {
   }, async () => downstream);
 
   assert.equal(decision, downstream);
+});
+
+test('uses the configured root and guarded entry for relative edits on this instance only', async () => {
+  const config = { skillsRoot: 'D:/fixture/Skills/', guardedEntry: 'D:/fixture/tools/install.ps1' };
+  const cwd = 'D:/fixture/work';
+  const handler = preExecuteHandler(cwd, config);
+  const edit = {
+    name: 'edit', agent: { session: 'fixture' },
+    arguments: { file_path: '../skills/demo/SKILL.md' },
+  };
+  const allow = async () => ({ kind: 'allow' });
+  const decision = await handler(edit, allow);
+  assert.equal(decision.kind, 'deny');
+  assert.ok(decision.reason.includes(config.skillsRoot));
+  assert.ok(decision.reason.includes(config.guardedEntry));
+  assert.equal((await preExecuteHandler(cwd)(edit, allow)).kind, 'allow');
+  assert.equal((await handler({ name: 'write', arguments: { file_path: 'D:/fixture/skills-next/new.md' } }, allow)).kind, 'allow');
+});
+
+test('each path defaults independently, including empty and relative settings', async () => {
+  const defaultRoot = 'D:\\agents\\skills-manager\\skills';
+  const defaultEntry = 'D:\\Codex\\.codex\\scripts\\install-skill-guarded.ps1';
+  const skillsRoot = 'D:/fixture/active';
+  const guardedEntry = 'D:/fixture/tools/install.ps1';
+  for (const [config, root, entry] of [
+    [{ skillsRoot }, skillsRoot, defaultEntry],
+    [{ guardedEntry }, defaultRoot, guardedEntry],
+    [{ skillsRoot: 'relative', guardedEntry: '  ' }, defaultRoot, defaultEntry],
+  ]) {
+    const handler = preExecuteHandler(undefined, config);
+    const decision = await handler({ name: 'write', arguments: { file_path: root } }, async () => ({ kind: 'allow' }));
+    assert.equal(decision.kind, 'deny');
+    assert.ok(decision.reason.includes(root));
+    assert.ok(decision.reason.includes(entry));
+  }
+});
+
+test('preserves downstream approval, denial and cancellation for configured skills writes', async () => {
+  const skillsRoot = 'D:/fixture/active';
+  const handler = preExecuteHandler(undefined, { skillsRoot });
+  const write = { name: 'write', arguments: { file_path: `${skillsRoot}/demo/SKILL.md` } };
+  for (const decision of [{ kind: 'ask', reason: 'review' }, { kind: 'deny', reason: 'existing policy' }, { kind: 'cancel' }]) {
+    assert.equal(await handler(write, async () => decision), decision);
+  }
 });
