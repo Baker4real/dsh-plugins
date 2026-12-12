@@ -21,7 +21,7 @@
  * returned as `b64_json`.
  */
 
-import { Readable } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { StringDecoder } from 'node:string_decoder'
 
@@ -34,6 +34,7 @@ export const ROUTE = '/plugins/dsh-gpt-image-playground-magpie/v1'
 const DEFAULT_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
 const TIMEOUT_MS = 900_000
 const MAX_BODY_BYTES = 96 * 1024 * 1024
+const MAX_JSON_BYTES = 96 * 1024 * 1024
 
 /** Gateway paths the workbench calls in Images API mode, with their methods. */
 const ALLOWED = new Map([
@@ -48,6 +49,7 @@ const WITHHELD_RESPONSE_HEADERS = new Set(['connection', 'keep-alive', 'transfer
 /** 幻灵AI's image links reject non-browser User-Agents (Cloudflare 1010). */
 const DOWNLOAD_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
 const MAX_INLINE_BYTES = 64 * 1024 * 1024
+const DOWNLOAD_CONCURRENCY = 2
 
 function gatewayBase(config) {
   const configured = typeof config?.gatewayUrl === 'string' ? config.gatewayUrl.trim() : ''
@@ -70,37 +72,104 @@ function fail(res, status, message, headers = {}) {
 }
 
 class BodyTooLarge extends Error {}
+class JsonTooLarge extends Error {}
+
+// Abort the reader rather than the client socket so an error can still be sent.
+function uploadReader(req, signal) {
+  signal.throwIfAborted()
+  const upload = new PassThrough({ signal })
+  req.once('error', error => upload.destroy(error))
+  return req.pipe(upload)
+}
+
+async function* streamUpload(req, remaining, signal) {
+  // Hold the final chunk until clean EOF: an incomplete or failed client upload
+  // must not finish a paid request at the gateway.
+  let last
+  for await (const chunk of uploadReader(req, signal)) {
+    signal.throwIfAborted()
+    remaining -= chunk.byteLength
+    if (remaining < 0) throw new Error('upload exceeds content-length')
+    if (remaining === 0) last = chunk
+    else yield chunk
+  }
+  if (remaining !== 0) throw new Error('incomplete upload')
+  signal.throwIfAborted()
+  yield last
+}
 
 /** Raw bytes: multipart reference-image uploads must pass through unchanged. */
-async function readBody(req) {
+async function readBody(req, headers, signal) {
+  const declared = req.headers['content-length']
+  if (typeof declared === 'string' && /^\d+$/.test(declared) && !req.headers['transfer-encoding']) {
+    const length = Number(declared)
+    if (length > MAX_BODY_BYTES) throw new BodyTooLarge('request body too large')
+    if (length > 0) {
+      headers['content-length'] = String(length)
+      return streamUpload(req, length, signal)
+    }
+  }
+  // No safe length: validate before contacting magpie, then replay the chunks.
   const chunks = []
   let total = 0
-  for await (const chunk of req) {
+  for await (const chunk of uploadReader(req, signal)) {
     total += chunk.length
     if (total > MAX_BODY_BYTES) throw new BodyTooLarge('request body too large')
     chunks.push(chunk)
   }
-  return Buffer.concat(chunks)
+  headers['content-length'] = String(total)
+  return total ? Readable.from(chunks) : undefined
 }
 
-async function downloadImage(link, signal, budget) {
+async function readGatewayJson(response) {
+  if (Number(response.headers.get('content-length')) > MAX_JSON_BYTES) {
+    await response.body?.cancel()
+    throw new JsonTooLarge()
+  }
+  if (!response.body) return ''
+  const decoder = new TextDecoder()
+  let total = 0
+  let text = ''
+  for await (const chunk of response.body) {
+    total += chunk.byteLength
+    if (total > MAX_JSON_BYTES) throw new JsonTooLarge()
+    text += decoder.decode(chunk, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
+async function downloadImage(link, signal, budget, task, ready) {
   const target = new URL(link)
   if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error(`unsupported image link scheme ${target.protocol}`)
   const response = await fetch(target, { headers: { 'user-agent': DOWNLOAD_USER_AGENT, accept: 'image/*' }, signal, redirect: 'follow' })
-  if (!response.ok || Number(response.headers.get('content-length')) > budget.remaining) {
+  const declared = Number(response.headers.get('content-length'))
+  if (!response.ok || declared > budget.remaining) {
     await response.body?.cancel()
     if (!response.ok) throw new Error(`image link answered HTTP ${response.status}`)
     throw new Error('declared image size exceeds remaining inline budget')
   }
   if (!response.body) return ''
 
+  // Only an uncompressed length predicts how many decoded bytes are still due.
+  if (declared > 0 && !response.headers.has('content-encoding')) task.unread = declared
+  ready()
   // Carry incomplete base64 triples across chunks without retaining the raw image.
   const encoder = new StringDecoder('base64')
   let encoded = ''
   for await (const chunk of response.body) {
     // Count decoded bytes even if a later read fails. Throwing cancels the iterator.
-    budget.remaining -= chunk.byteLength
-    if (budget.remaining < 0) throw new Error('image stream exceeds inline budget')
+    signal.throwIfAborted()
+    const exceeds = chunk.byteLength > budget.remaining
+    budget.remaining = Math.max(0, budget.remaining - chunk.byteLength)
+    if (task.unread != null) task.unread -= chunk.byteLength
+    // A peer may be stalled even before its headers arrive. Do not wait for
+    // another chunk to notice that it can no longer fit.
+    for (const peer of budget.active) {
+      if (peer !== task && (peer.unread > budget.remaining || (budget.remaining === 0 && peer.unread == null))) {
+        peer.controller.abort(new Error('insufficient remaining inline budget'))
+      }
+    }
+    if (exceeds) throw new Error('image stream exceeds inline budget')
     encoded += encoder.write(chunk)
   }
   return encoded + encoder.end()
@@ -119,23 +188,47 @@ async function inlineImageLinks(text, signal, warn) {
     return text
   }
   const items = Array.isArray(payload?.data) ? payload.data : []
-  const budget = { remaining: MAX_INLINE_BYTES }
+  const budget = { remaining: MAX_INLINE_BYTES, active: new Set() }
   let changed = false
-  for (const item of items) {
+  async function inline(item, index, ready) {
+    const task = { controller: new AbortController(), unread: undefined }
+    const downloadSignal = AbortSignal.any([signal, task.controller.signal])
+    budget.active.add(task)
+    try {
+      const encoded = await downloadImage(item.url, downloadSignal, budget, task, ready)
+      downloadSignal.throwIfAborted()
+      item.b64_json = encoded
+      delete item.url
+      changed = true
+    } catch (error) {
+      if (signal.aborted) return
+      const reason = task.controller.signal.reason?.message ?? error?.cause?.message ?? error?.message ?? error
+      warn?.(`gpt-image-playground-magpie: kept image link data[${index}], download failed: ${reason}`)
+    } finally {
+      budget.active.delete(task)
+      ready()
+    }
+  }
+  // Settle each pair before scheduling more links against the remaining budget.
+  let batch = []
+  for (const [index, item] of items.entries()) {
     if (!item || typeof item !== 'object' || typeof item.url !== 'string' || typeof item.b64_json === 'string') continue
+    if (signal.aborted) break
     if (budget.remaining <= 0) {
       warn?.('gpt-image-playground-magpie: kept remaining image links, inline budget exhausted')
       break
     }
-    try {
-      item.b64_json = await downloadImage(item.url, signal, budget)
-      delete item.url
-      changed = true
-    } catch (error) {
-      if (signal.aborted) throw error
-      warn?.(`gpt-image-playground-magpie: kept image link, download failed: ${error?.cause?.message ?? error?.message ?? error}`)
+    const ready = Promise.withResolvers()
+    batch.push(inline(item, index, ready.resolve))
+    if (batch.length === DOWNLOAD_CONCURRENCY) {
+      await Promise.all(batch)
+      batch = []
+    } else {
+      await ready.promise
     }
   }
+  await Promise.all(batch)
+  signal.throwIfAborted()
   return changed ? JSON.stringify(payload) : text
 }
 
@@ -181,14 +274,15 @@ export function apply(ctx, config = {}) {
     })
     const target = `${base}/${suffix}${url.search}`
     try {
-      const body = method === 'POST' ? await readBody(req) : undefined
-      const response = await fetch(target, { method, headers, body, signal: controller.signal, redirect: 'manual' })
+      const body = method === 'POST' ? await readBody(req, headers, controller.signal) : undefined
+      const response = await fetch(target, { method, headers, body, duplex: 'half', signal: controller.signal, redirect: 'manual' })
       const outgoing = {}
       for (const [key, value] of response.headers) if (!WITHHELD_RESPONSE_HEADERS.has(key)) outgoing[key] = value
       outgoing['cache-control'] = 'no-store'
       // Streamed (SSE) and failed responses pass through as they arrive.
-      if (method === 'POST' && response.ok && (response.headers.get('content-type') ?? '').includes('application/json')) {
-        const text = await inlineImageLinks(await response.text(), controller.signal, (message) => ctx.logger?.warn?.(message))
+      const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+      if (method === 'POST' && response.ok && mediaType === 'application/json') {
+        const text = await inlineImageLinks(await readGatewayJson(response), controller.signal, (message) => ctx.logger?.warn?.(message))
         outgoing['content-length'] = String(Buffer.byteLength(text))
         res.writeHead(response.status, outgoing)
         res.end(text)
@@ -202,12 +296,16 @@ export function apply(ctx, config = {}) {
         res.destroy()
         return
       }
-      if (error instanceof BodyTooLarge) return fail(res, 413, '请求体超过 96 MB')
-      const reason = controller.signal.aborted ? '请求被取消或超时' : (error?.cause?.message ?? error?.message ?? String(error))
+      if (error instanceof BodyTooLarge) return fail(res, 413, '请求体超过 96 MiB')
+      if (error instanceof JsonTooLarge) return fail(res, 502, 'magpie 网关返回的 JSON 超过 96 MiB，无法处理')
+      if (res.destroyed) return
+      if (controller.signal.aborted) return fail(res, 502, '请求被取消或超时')
+      const reason = error?.cause?.message ?? error?.message ?? String(error)
       ctx.logger?.warn?.(`gpt-image-playground-magpie: ${method} ${target}: ${reason}`)
       return fail(res, 502, `magpie 网关不可达（${base}）：${reason}。请确认 magpie 正在运行。`)
     } finally {
       clearTimeout(timer)
+      if (!req.readableEnded) controller.abort()
     }
   }
 

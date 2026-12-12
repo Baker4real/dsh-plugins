@@ -1,6 +1,6 @@
 {
   "name": "dsh-gpt-image-playground-magpie",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "description": "Connects the GPT Image Playground workbench to magpie's 幻灵AI GPT Image models through a same-origin Host route.",
   "type": "module",

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Magpie models for the image workbench",
-    "description": "Provides a same-origin route to the local magpie gateway for gpt-image-2.6-sunburst and gpt-image-2.6-flare without importing or switching workbench profiles. Inlines up to 64 MiB of downloaded images per response and keeps links on failure or overflow."
+    "description": "Provides a same-origin route to the local magpie gateway for gpt-image-2.6-sunburst and gpt-image-2.6-flare without importing or switching workbench profiles. Uploads and successful image API JSON responses are each limited to 96 MiB. Downloads up to two images at a time with a shared 64 MiB inline limit per response and keeps links on failure or overflow."
   }
 }
