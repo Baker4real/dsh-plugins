@@ -24,7 +24,7 @@ export async function apply(ctx) {
       if (method !== 'status') throw new Error('Unknown AgentReliability method');
       const agent = input.sessionId ? ctx.agents.get(input.sessionId) : undefined;
       return {
-        version: '1.1.1', citationStreamGuard: true, questionSchemaGuard: true,
+        version: '1.1.2', citationStreamGuard: true, questionSchemaGuard: true,
         globExplicitGit: true, genuiValidationGuard: false, truncatedSseRetryGuard: true,
         ...scopes(input.sessionId),
         toolGuards: guards.status(agent),

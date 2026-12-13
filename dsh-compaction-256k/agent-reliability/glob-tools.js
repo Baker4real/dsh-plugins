@@ -12,6 +12,23 @@ export function explicitGitGlob(args) {
     || (typeof args.path === 'string' && args.path.split(/[\\/]/).includes('.git')));
 }
 
+export function rootOnlyGlob(args) {
+  const pattern = args?.pattern;
+  return typeof pattern === 'string' && pattern.startsWith('./') && pattern.length > 2
+    && !pattern.startsWith('./!') && !pattern.includes('**') && !/[\\/]/.test(pattern.slice(2));
+}
+
+// A leading ./ anchors to the requested directory, which may differ from the
+// session cwd. Limit traversal itself so unreadable descendants are never visited.
+export async function searchRootOnly(ctx, exec, nativeGlob) {
+  const input = parseGlobArgs(exec.arguments);
+  const argv = buildGlobCommand({ ...input, pattern: input.pattern.slice(2) });
+  const run = await runRipgrep(ctx, exec, 'glob', ['--max-depth=1', ...argv], RAW_OUTPUT_MAX_BYTES, SEARCH_GRACE_MS, SEARCH_STDERR_MAX_BYTES);
+  const root = toWorkdirRelative(input.path ?? '.', run.workdir);
+  const paths = run.stdout.split('\n').filter(Boolean).map(path => toWorkdirRelative(path, run.workdir));
+  return renderSearch(exec, nativeGlob, { isError: false }, run, { root, paths });
+}
+
 // Reuse the shipped argv builder, execution/error handling and raw-output bounds.
 // Only literal .git requests opt in; the other VCS exclusions remain in force.
 export async function recoverExplicitGitGlob(ctx, exec, result, nativeGlob) {
@@ -26,11 +43,14 @@ export async function recoverExplicitGitGlob(ctx, exec, result, nativeGlob) {
   const searchContext = { subprocess: ctx.subprocess, workingDirectory: { ensure: async () => searchRoot } };
   const run = await runRipgrep(searchContext, exec, 'glob', argv, RAW_OUTPUT_MAX_BYTES, SEARCH_GRACE_MS, SEARCH_STDERR_MAX_BYTES);
   const paths = run.stdout.split('\n').filter(Boolean).map(path => toWorkdirRelative(resolve(searchRoot, path), workdir));
+  return renderSearch(exec, nativeGlob, result, run, { ...result.value, paths });
+}
+
+function renderSearch(exec, nativeGlob, result, run, value) {
   // runRipgrep returns the exit status. The native classifier is not exported.
-  const value = { ...result.value, paths };
   if (run.exitCode !== 0 && run.exitCode !== 1) {
     if (/error parsing glob/i.test(run.stderr)) throw new SearchError(`glob pattern rejected by ripgrep: ${run.stderr}`, 'SEARCH_INVALID_PATTERN');
-    if (run.exitCode !== 2 || !paths.length) throw new SearchError(`glob search failed (exit ${run.exitCode}): ${run.stderr}`, 'SEARCH_FAILED');
+    if (run.exitCode !== 2 || !value.paths.length) throw new SearchError(`glob search failed (exit ${run.exitCode}): ${run.stderr}`, 'SEARCH_FAILED');
     value.incomplete = run.stderr;
   }
   const meta = nativeGlob.output.presentationMeta?.(exec.arguments, value);

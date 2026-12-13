@@ -1,5 +1,5 @@
 import { guardAskUserQuestion } from './question-guard.js';
-import { explicitGitGlob, recoverExplicitGitGlob, projectGitGlob } from './glob-tools.js';
+import { explicitGitGlob, recoverExplicitGitGlob, projectGitGlob, rootOnlyGlob, searchRootOnly } from './glob-tools.js';
 import { projectLoadedSkill } from './skill-loading.js';
 
 export function registerToolGuards(ctx) {
@@ -25,7 +25,7 @@ export function registerToolGuards(ctx) {
 
   function localGlob(exec) {
     // Only an unbound call can reuse the Host's working directory and subprocess.
-    if (exec.host !== undefined || exec.name !== 'glob' || !explicitGitGlob(exec.arguments)) return;
+    if (exec.host !== undefined || exec.name !== 'glob') return;
     const native = globs.get(exec.agent?.id);
     if (native === exec.definition) return native;
   }
@@ -35,8 +35,11 @@ export function registerToolGuards(ctx) {
     ctx.on('tools/execute', async (exec, next) => {
       const nativeGlob = localGlob(exec);
       if (!nativeGlob) return next();
+      const git = explicitGitGlob(exec.arguments);
+      if (!git && !rootOnlyGlob(exec.arguments)) return next();
       // The pipeline budgets the original call. Charge that elapsed time to the follow-up too.
       const signal = AbortSignal.any([exec.signal, AbortSignal.timeout(nativeGlob.timeoutMs ?? 30_000)]);
+      if (!git) return searchRootOnly(ctx, { ...exec, signal }, nativeGlob);
       const result = await next();
       return recoverExplicitGitGlob(ctx, { ...exec, signal }, result, nativeGlob);
     });

@@ -73,6 +73,48 @@ async function fixture(t, { maxResults = 100 } = {}) {
   return { root, ctx, tools, agent, nativeGlob, nativeValidation, call, hooks, spills, spawns };
 }
 
+test('a root-only glob finds files at the requested path without traversing descendants', async t => {
+  const f = await fixture(t);
+  const path = join(f.root, 'project');
+  await mkdir(join(path, 'nested'), { recursive: true });
+  await writeFile(join(path, 'README.md'), 'root');
+  await writeFile(join(path, 'nested', 'NOTES.md'), 'child');
+  const result = await f.call('glob', { path, pattern: './{README.md,NOTES.md}' });
+  assert.equal(result.isError, false, text(result));
+  assert.equal(text(result).replaceAll('\\', '/'), 'project/README.md');
+  assert.equal(f.spawns.length, 1);
+  assert.ok(f.spawns[0].argv.includes('--max-depth=1'), 'filtering output alone still visits inaccessible directories');
+  assert.equal(f.tools.get('glob'), f.nativeGlob);
+});
+
+test('root-only wildcards retain native spill and leave unanchored patterns recursive', async t => {
+  const f = await fixture(t, { maxResults: 1 });
+  await mkdir(join(f.root, 'nested'));
+  await writeFile(join(f.root, 'README.md'), 'root');
+  await writeFile(join(f.root, '.hidden.md'), 'hidden');
+  await writeFile(join(f.root, 'nested', 'README.md'), 'child');
+  const result = await f.call('glob', { pattern: './*.md' });
+  assert.equal(result.isError, false, text(result));
+  assert.match(text(result), /Full sorted result stored at/);
+  assert.deepEqual(new Set(f.spills[0].content.split('\n')), new Set(['README.md', '.hidden.md']));
+  assert.ok(result.meta);
+  const recursive = await f.call('glob', { pattern: 'README.md' });
+  assert.equal(recursive.isError, false, text(recursive));
+  assert.deepEqual(new Set(f.spills[1].content.replaceAll('\\', '/').split('\n')), new Set(['README.md', 'nested/README.md']));
+});
+
+test('root-only searches distinguish absence from invalid roots, cancellation and downstream policy', async t => {
+  const f = await fixture(t);
+  const args = { pattern: './missing.md' };
+  assert.match(text(await f.call('glob', args)), /No files found/);
+  const invalid = await f.call('glob', { ...args, path: 'absent' });
+  assert.equal(invalid.isError, true);
+  assert.match(text(invalid), /search failed/i);
+  assert.equal((await f.call('glob', args, AbortSignal.abort())).isError, true);
+  f.ctx.on('tools/post-execute', async () => ({ kind: 'block', feedback: [{ type: 'text', text: 'blocked' }] }));
+  assert.equal((await f.call('glob', args)).isError, true);
+});
+
 test('explicit .git/config glob finds the requested metadata file through the actual tool pipeline', async t => {
   const f = await fixture(t);
   await mkdir(join(f.root, '.git'));
@@ -209,6 +251,8 @@ test('an exec-host glob never probes the local directory, even after an empty re
   const result = { isError: false, value: { root: '.', paths: [] }, content: [] };
   f.ctx.workingDirectory.ensure = () => assert.fail('accessed local working directory');
   assert.equal(await f.hooks.get('tools/execute')[0](exec, async () => result), result);
+  const anchored = { ...exec, arguments: { pattern: './*.md' } };
+  assert.equal(await f.hooks.get('tools/execute')[0](anchored, async () => result), result);
   assert.equal(f.spawns.length, 0);
 });
 
