@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-goal-wait",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "description": "Persist goal waits and resume once on a human reply (optionally exact) or a verified receipt.",

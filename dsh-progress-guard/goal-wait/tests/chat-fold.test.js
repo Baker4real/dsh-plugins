@@ -37,10 +37,10 @@ function resolveRoot() {
   return fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 }
 
-function project(toolName, withText = true) {
+function project(toolName, text = 'Final reply that must stay visible.') {
   const turnStart = { seq: 1, time: 1000, type: 'turn/start', data: { turn: 1 } };
   const content = [
-    ...(withText ? [{ type: 'text', text: 'Final reply that must stay visible.' }] : []),
+    ...(text ? [{ type: 'text', text }] : []),
     ...(toolName ? [{ type: 'tool-call', id: 'call-1', name: toolName, arguments: '{}' }] : []),
   ];
   const message = {
@@ -93,6 +93,25 @@ test('a final reply ending in wait_goal is outside process folding', () => {
   assert.match(rendered, /data-chat-final-response="true"/);
 });
 
+test('a folded wait renders assistant Markdown including links, code and lists', () => {
+  const { turn } = project('wait_goal', '**检查完成**\n\n- [记录](https://example.org/results)\n- `demo`');
+  const html = renderTail(turn, null);
+  assert.match(html, /<strong\b[^>]*>检查完成<\/strong>/);
+  assert.match(html, /<a\b[^>]*href="https:\/\/example\.org\/results"/);
+  assert.match(html, /<code\b[^>]*>demo<\/code>/);
+  assert.equal(html.match(/<li\b/g)?.length, 2);
+  assert.doesNotMatch(html, /\*\*检查完成\*\*|\[记录\]\(|`demo`/);
+});
+
+test('a linked report followed by a separate request and extra scope shows the phrase once', () => {
+  const { turn } = project('wait_goal', '**[进度](https://example.org/report) 已完成 2 项。** 还需复核。\n\n**需要授权。** 请确认范围。\n回复“允许预览”即可。仅预览当前项目。');
+  const html = renderTail(turn, { turn: 1, action: '请在这里回复“允许预览”，授权仅在当前测试窗口预览，不修改数据。' });
+  assert.equal(html.split('允许预览').length - 1, 1);
+  assert.match(html, /<strong\b[^>]*><a\b[^>]*href="https:\/\/example\.org\/report"/);
+  assert.match(html, /<strong\b[^>]*>需要授权。<\/strong>/);
+  assert.match(html, /不修改数据。/);
+});
+
 test('the official all-replies and verbose modes retain their own reply without a second copy', () => {
   const { turn } = project('wait_goal');
   for (const settings of [{}, { foldedReplies: 'all' }, { foldedReplies: 'final', transcriptView: 'verbose' }]) {
@@ -134,6 +153,53 @@ test('a notice matching the original reply keeps its waiting label and only one 
   }
 });
 
+test('a longer progress report and a separate instruction to send the same reply show one prompt', () => {
+  const { turn } = project('wait_goal', '**进度** 已完成校验。\n\n请回复“允许测试窗口”即可继续。只操作测试数据。');
+  const notice = { turn: 1, action: '请在这里回复“允许测试窗口”，只操作测试数据。' };
+  for (const open of [true, false]) {
+    const html = renderTail(turn, notice, { foldedReplies: 'final' }, open);
+    assert.match(html, /data-dsh-goal-wait-action="1"/);
+    assert.match(html, /<strong>waiting<\/strong>/);
+    assert.match(html, /<details\b(?![^>]*\bopen\b)[^>]*>.*?<summary>.*?<\/summary>.*?只操作测试数据。.*?<\/details>/s);
+    const visible = html.replace(/<\/summary>.*?<\/details>/s, '');
+    assert.equal(visible.split('允许测试窗口').length - 1, open ? 0 : 1);
+  }
+});
+
+test('a complete instruction already on its own line needs just the waiting label', () => {
+  const action = '请确认测试窗口已经打开。';
+  const { turn } = project('wait_goal', `检查通过。\n\n${action}`);
+  const html = renderTail(turn, { turn: 1, action });
+  assert.equal(html.split(action).length - 1, 1);
+  assert.match(html, /data-dsh-goal-wait-action="1"/);
+});
+
+test('a different required phrase or an incidental quote keeps the instruction visible', () => {
+  const notice = { turn: 1, action: '请回复“允许测试窗口”。' };
+  for (const text of ['请回复“允许另一个窗口”。', '文档中写了“允许测试窗口”。', '请回复“允许测试窗口 ”。', '请不要回复“允许测试窗口”。']) {
+    const html = renderTail(project('wait_goal', text).turn, notice);
+    assert.doesNotMatch(html, /<details/);
+    assert.ok(html.includes(notice.action));
+  }
+});
+
+test('when the reply just asks for confirmation the action scope stays visible', () => {
+  const { turn } = project('wait_goal', '检查通过。\n\n请回复“允许测试窗口”即可继续。');
+  const notice = { turn: 1, action: '请在这里回复“允许测试窗口”，只操作测试数据。' };
+  const html = renderTail(turn, notice);
+  assert.doesNotMatch(html, /<details/);
+  assert.equal(html.split('允许测试窗口').length - 1, 1);
+  assert.match(html, /只操作测试数据。/);
+});
+
+test('deduplication never leaves a dangling sentence or removes the object of a prerequisite', () => {
+  const { turn } = project('wait_goal', '已就绪。\n回复“继续”。');
+  const html = renderTail(turn, { turn: 1, action: '请回复“继续”即可。' });
+  assert.doesNotMatch(html, /<\/strong>　即可/);
+  const action = '回复“继续”前请先核对窗口。';
+  assert.ok(renderTail(turn, { turn: 1, action }).includes(action));
+});
+
 test('no duplicate is added when Chat already owns the answer or lacks a process boundary', () => {
   const { turn } = project('wait_goal');
   for (const spec of [undefined, { answerAnchorSeq: 3 }]) {
@@ -151,7 +217,7 @@ test('ordinary tool progress is not promoted to a final answer', () => {
 });
 
 test('wait_goal without visible reply content is not a final answer', () => {
-  const { turn, answerAnchorSeq } = project('wait_goal', false);
+  const { turn, answerAnchorSeq } = project('wait_goal', '');
   assert.equal(answerAnchorSeq, null);
   const rendered = renderTail(turn, { turn: 1, action: 'Click confirm' });
   assert.doesNotMatch(rendered, /data-chat-final-response/);

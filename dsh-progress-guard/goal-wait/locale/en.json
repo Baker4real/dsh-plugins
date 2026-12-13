@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Goal human-action wait",
-    "description": "Show the pending action at the end of the turn and stop automatic goal rounds. Resume once on a human reply, an exact phrase or a verified receipt."
+    "description": "Pause automatic goal rounds for a human action. Folded replies retain formatting and combine repeated prompts. Resume once on a human reply, an exact phrase or a verified receipt."
   }
 }

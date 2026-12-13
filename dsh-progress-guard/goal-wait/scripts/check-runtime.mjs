@@ -67,7 +67,16 @@ function runTests(tests) {
   if (child.status !== 0 || summary.failed !== 0) return { ...details, failedRun: true };
   return details;
 }
+function checkChat() {
+  if (stage('official-chat-slot-tests', () => runTests(chatTests),
+    details => !details.failedRun && details.passed > 0 && details.skipped === 0 && details.todo === 0)) report.status = 'passed';
+}
 function main() {
+  if (process.argv.includes('--chat-only')) {
+    report.scope = 'chat-only';
+    if (stage('official-chat-slot', () => checkChatSlot({ packageRoot: chatPackage, hostVersion: verifiedHostVersions[0] }))) checkChat();
+    return;
+  }
   let hostVersion;
   if (!stage('installed-runtime', () => {
     assert.ok(process.versions.electron, 'Checks must run in installed Electron Node mode.');
@@ -86,9 +95,10 @@ function main() {
     return { electron: process.versions.electron, node: process.versions.node, versions };
   })) return;
   if (!stage('official-chat-slot', () => checkChatSlot({ packageRoot: chatPackage, hostVersion }))) return;
-  let files;
+  let files, version;
   if (!stage('manifest-and-resources', () => {
     const manifest = JSON.parse(text('package.json'));
+    version = manifest.version;
     assert.equal(manifest.name, '@local/dsh-goal-wait');
     assert.equal(manifest.type, 'module');
     assert.equal(manifest.engines.dsh, verifiedHostVersions.join(' || '));
@@ -148,6 +158,7 @@ function main() {
     assert.equal(child.status, 0, bound(child.error || `${child.stdout}\n${child.stderr}`));
     const result = JSON.parse(child.stdout);
     assert.equal(result.status, 'passed');
+    assert.equal(result.version, version, 'The package version changed during cold-entry verification.');
     assert.equal(result.noRegisterHooks, true);
     return result;
   })) return;
@@ -158,9 +169,7 @@ function main() {
     assert.ok(tests.length >= 5);
     return { ...runTests(tests), coverage: ['official AgentLoop/native registry', 'official Goal/Session/round driver', 'official JSONL reopen', 'direct-human authority and one-shot resume', 'revision/unload/reload fences', 'bounded receipt expiry and deduplication'] };
   }, details => !details.failedRun && details.passed > 0 && details.skipped === 0 && details.todo === 0)) return;
-  if (!stage('official-chat-slot-tests', () => runTests(chatTests),
-    details => !details.failedRun && details.passed > 0 && details.skipped === 0 && details.todo === 0)) return;
-  report.status = 'passed';
+  checkChat();
 }
 main();
 process.stdout.write(`${JSON.stringify(report)}\n`);

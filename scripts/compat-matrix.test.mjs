@@ -98,6 +98,16 @@ test('the hook routes deleted files and both sides of a move without probing the
   assert.deepEqual(commands([]), []);
 });
 
+test('the hook adds installed Chat coverage only for goal-wait on Desktop', () => {
+  const hasChat = (path, desktop) => preCommitPlan([path], false, desktop)
+    .some(step => step.cwd === join(root, 'dsh-progress-guard', 'goal-wait') && step.args.join(' ') === 'scripts/check.mjs --chat-only');
+  for (const path of ['client.js', 'tests/chat-fold.test.js', 'scripts/check-runtime.mjs', 'package.json']) {
+    assert.ok(hasChat(`dsh-progress-guard/goal-wait/${path}`, true));
+  }
+  assert.ok(!hasChat('dsh-progress-guard/goal-wait/client.js', false));
+  assert.ok(!hasChat('dsh-progress-guard/devtools/client.js', true));
+});
+
 test('reject a Node compile cache before starting checks but allow its removal', t => {
   const dir = mkdtempDisposableSync(join(tmpdir(), 'compat-cache-'));
   t.after(() => dir.remove());

@@ -38,7 +38,7 @@ node scripts/check-compat.mjs --desktop
 | 主进度 | 首帧不预读、取消、真实流组装、历史回放、官方展示归属 | Electron 包资源与 Host 套件 |
 | [GenUI 选择回复](dsh-genui-choices/README.md) | 独立与分组回显、附注及混合字段回退、卸载恢复；独立 [genui-submit 任务](patches/genui-submit/README.md)重建补丁，用真实组件发出的合成消息验证回显 | 用安装包里的 UserTextDocument 重放相同断言；跨层联测另跑补丁的 `--desktop` 入口 |
 | DevTools | Windows 单测、真实 SDK 编译 Provider 和工具 schema | 原生驱动与既有本地检查 |
-| 目标等待 | 工具参数拒绝、真实投影回放、分叉和 revision 失效、回执路径边界 | Goal、AgentLoop、持久化、单次恢复与回执竞态 |
+| [目标等待](dsh-progress-guard/goal-wait/README.md#统一检查) | 工具参数拒绝、真实投影回放、分叉和 revision 失效、回执路径边界 | 提交涉及此包且找到 Desktop 时，钩子加跑 `--chat-only`，核验 Markdown、折叠与提示去重。完整检查另验 Goal、AgentLoop、持久化、单次恢复与回执竞态 |
 | skills 根守卫、magpie | 各自既有单测，保留工作台独立发布检查 | 官方补丁解析器与多路径测试。网关只做本地验证，不发真实生图请求 |
 
 [CI](.github/workflows/check.yml)复用已有安装步骤。[提交前检查](scripts/pre-commit.mjs)按暂存路径选取工作树测试，纯删除也触发，跨包改名按删除和新增处理；部分暂存时测试看到的仍是工作树。`node scripts/pre-commit.mjs --all` 跑全部本地提交检查，含原生 PowerShell 预检，不隐式运行 `--desktop`。主包预设命令以主包目录为工作目录，桌面模式另传 `--resources`。

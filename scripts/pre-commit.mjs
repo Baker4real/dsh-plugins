@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundles, root } from './compat-matrix.mjs';
 import { rejectCompileCache, verifyWorkspace } from './compat-inputs.mjs';
+import { desktopRuntime } from '../dsh-progress-guard/goal-wait/scripts/check.mjs';
 
 function stagedFiles() {
   // Keep deletions; a rename across package boundaries must select BOTH packages.
@@ -101,10 +103,17 @@ const targets = [
     cwd: join(root, 'dsh-progress-guard', 'devtools'),
     args: ['--test', 'tests/*.test.js'],
   },
+  {
+    name: 'goal-wait (installed Chat)',
+    desktop: true,
+    match: file => file.startsWith('dsh-progress-guard/goal-wait/'),
+    cwd: join(root, 'dsh-progress-guard', 'goal-wait'),
+    args: ['scripts/check.mjs', '--chat-only'],
+  },
 ];
 
-export function preCommitPlan(files, runAll = false) {
-  return targets.filter(target => runAll || files.some(target.match));
+export function preCommitPlan(files, runAll = false, desktop = existsSync(desktopRuntime())) {
+  return targets.filter(target => (!target.desktop || desktop) && (runAll || files.some(target.match)));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

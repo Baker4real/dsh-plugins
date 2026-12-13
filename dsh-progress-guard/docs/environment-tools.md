@@ -116,7 +116,7 @@ Config 的 `status: absent` 仅表示插件没有声明 Config schema。它不�
 
 ## 持续目标等待人工动作
 
-独立 [goal-wait bundle](../goal-wait/README.md) 提供 `wait_goal / get_goal_wait`：记录一个明确人工动作，保留原目标并停止自动轮次；根会话直接人工回复或本次已登记回执只恢复一次。状态写入原会话的公开 inbox 审计与 host-only 投影，重载可读但不自行重臂。文件观察有时间/次数上限、专用 D 盘目录与固定 JSON schema，不根据普通聊天文字猜测等待，不定时提醒。
+独立 [goal-wait bundle](../goal-wait/README.md) 提供 `wait_goal / get_goal_wait`，记录一个明确人工动作，保留原目标并停止自动轮次。根会话满足约定的人工回复或本次已登记回执只恢复一次。Host 保留完整等待记录，客户端投影只接收回合号和操作说明。折叠回复的 Markdown 与提示去重由该插件处理，授权和恢复由 Host 判定。验证入口见[统一检查](../goal-wait/README.md#统一检查)。
 
 安装器的可选回执与先启动生产者、再结束 Turn 的调用顺序见该包说明；仅本次冻结的 `waitId + goalRef` 能触发恢复，失败安装不发 ready。这个扩展不替代官方目标的完成、暂停与恢复策略。
 

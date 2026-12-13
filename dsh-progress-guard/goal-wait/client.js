@@ -14,28 +14,36 @@ window.__ModuleLoader__.load({
     };
 
     function waitingReply(turn) {
-      if (turn.status !== 'closed' || turn.end?.data.reason.kind !== 'completed') return '';
+      if (turn.status !== 'closed' || turn.end?.data.reason.kind !== 'completed') return;
       const assistant = turn.steps.at(-1)?.data.get('assistant-step');
-      if (assistant?.status !== 'settled' || !assistant.finalNode) return '';
+      if (assistant?.status !== 'settled' || !assistant.finalNode) return;
       const calls = assistant.blocks.filter(block => block.kind === 'tool-call');
-      if (!calls.length || calls.some(call => call.name !== 'wait_goal')) return '';
-      return assistant.blocks.filter(block => block.kind === 'text').map(block => block.text).join('\n').trim();
+      if (!calls.length || calls.some(call => call.name !== 'wait_goal')) return;
+      const blocks = assistant.blocks.filter(block => block.kind === 'text');
+      if (!blocks.some(block => block.text.trim())) return;
+      return { status: 'settled', turn: assistant.turn, step: assistant.step, blocks,
+        finalNode: { ...assistant.finalNode, blocks } };
     }
 
-    // Only a Chat node receives the effective disclosure state, including
-    // manual overrides, interleaved input and the deferred latest exchange.
-    function WaitReply({ node, turnProcess, usePresentation }) {
-      const finalOnly = usePresentation(policy => policy.foldCompletedTurns && policy.foldedReplies === 'final');
-      if (!finalOnly || turnProcess?.open !== false || turnProcess.spec.answerAnchorSeq !== null) return null;
-      return createElement('p', { 'data-chat-final-response': true, style }, node.data.text);
+    const replyText = reply => reply?.blocks.map(block => block.text).join('\n').trim() ?? '';
+
+    // Only match direct requests at a sentence boundary. A reported or
+    // negated quote must not hide the actual action. Preserve phrase spacing.
+    function quotedReply(text) {
+      const prefix = /(?:^|[。！？.!?\n])\s*(?:\*\*)?(?:请?(?:在这里|在此)?(?:回复|发送)|(?:please )?(?:reply(?: with)?|send))\s*[:：]?\s*/iu.exec(text);
+      if (!prefix) return;
+      const rest = text.slice(prefix.index + prefix[0].length);
+      const quote = /^(?:\*\*)?(?:“([^”\n]+)”|「([^」\n]+)」|"([^"\n]+)"|`([^`\n]+)`)(?:\*\*)?/u.exec(rest);
+      if (!quote) return;
+      return { phrase: quote.slice(1).find(Boolean), start: prefix.index, suffix: rest.slice(quote[0].length).trim() };
     }
 
     return {
       inject: ['slots', 'locale', 'uiConversation'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(namespace, {
-          zh: { waiting: '等待人工操作' },
-          en: { waiting: 'Human action needed' },
+          zh: { waiting: '等待人工操作', details: '操作说明' },
+          en: { waiting: 'Human action needed', details: 'Instructions' },
         }), 'goal-wait: locale');
         const t = ctx.locale.bind(namespace);
         const localeSnapshot = ctx.locale.getSnapshot.bind(ctx.locale);
@@ -49,21 +57,58 @@ window.__ModuleLoader__.load({
           buildViewNode({ start, state, id, key }) {
             const location = start?.location;
             if (location?.kind !== 'turn' && location?.kind !== 'step') return null;
-            const text = waitingReply(location.turn);
-            if (!text) return null;
+            const data = waitingReply(location.turn);
+            if (!data) return null;
             return { key, id, kind, target: 'chat', location, anchorSeq: state,
-              groupTree: 'turn', visibility: 'visible', data: { text } };
+              groupTree: 'turn', visibility: 'visible', data };
           },
         });
+
+        // Reuse Chat's elected renderer with its own file and locale bindings.
+        // Only text blocks reach it, so no reasoning or image slots are needed.
+        const subscribeNode = listener => ctx.slots.subscribe(nodeSlot, listener);
+        const getAssistant = () => ctx.slots.entriesOfSlot(nodeSlot).find(entry => entry.options.key === 'assistant-step');
+        function FoldedReply(props) {
+          const entry = useSyncExternalStore(subscribeNode, getAssistant, getAssistant);
+          useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot);
+          if (!entry) return createElement('p', { style }, replyText(props.node.data));
+          return createElement(entry.component, {
+            ...props, ...entry.inject?.(props.sessionId),
+            t: ctx.locale.bind(entry.locale), groupPart: 'response',
+            node: { ...props.node, kind: 'assistant-step' },
+          });
+        }
+
+        function WaitReply(props) {
+          const finalOnly = props.usePresentation(policy => policy.foldCompletedTurns && policy.foldedReplies === 'final');
+          if (!finalOnly || props.turnProcess?.open !== false || props.turnProcess.spec.answerAnchorSeq !== null) return null;
+          return createElement('div', { 'data-chat-final-response': true }, createElement(FoldedReply, props));
+        }
         ctx.slots.inject(nodeSlot, () => ctx.slots.register({ name: nodeSlot, key: kind }, WaitReply));
 
         function WaitNotice({ turn, useProjection }) {
           const notice = useProjection('localGoalWait');
           useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot);
           if (notice?.turn !== turn.turn) return null;
-          return createElement('p', { 'data-dsh-goal-wait-action': turn.turn, style },
-            createElement('strong', null, t('waiting')),
-            notice.action.trim() === waitingReply(turn) ? null : `　${notice.action}`);
+          const props = { 'data-dsh-goal-wait-action': turn.turn, style };
+          const label = createElement('strong', null, t('waiting'));
+          const reply = replyText(waitingReply(turn));
+          const action = notice.action.trim();
+          if (reply === action || reply.split('\n').some(line => line.trim() === action)) {
+            return createElement('p', props, label);
+          }
+          const request = quotedReply(action);
+          if (request?.start === 0 && quotedReply(reply)?.phrase === request.phrase) {
+            // Split only at a clause boundary. Keep prerequisites intact.
+            const suffix = request.suffix.replace(/^即可(?:继续)?(?=[。！]|$)/u, '');
+            if (suffix && !/^[，,。.:：]/u.test(suffix)) return createElement('p', props, label, `　${action}`);
+            const scope = suffix.replace(/^[，,。.:：]\s*/u, '');
+            if (scope && !reply.includes(scope)) return createElement('p', props, label, `　${scope}`);
+            return createElement('details', props,
+              createElement('summary', null, label, `　${t('details')}`),
+              createElement('div', null, action));
+          }
+          return createElement('p', props, label, `　${action}`);
         }
 
         ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, id: '@local/dsh-goal-wait' }, WaitNotice));

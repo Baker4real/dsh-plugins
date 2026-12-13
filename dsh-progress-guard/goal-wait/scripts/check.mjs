@@ -5,15 +5,19 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktop = 'D:/Users/WINDOWS/AppData/Local/Programs/DeepSeek Harness/DeepSeek Harness.exe';
+export function desktopRuntime() {
+  const installed = process.env.DSH_PROFILE === 'desktop' && process.env.DSH_NODE_EXECUTABLE;
+  return process.env.DSH_DESKTOP_EXE || (process.versions.electron ? process.execPath : installed) || desktop;
+}
 const bound = error => String(error?.message ?? error).split(/\r?\n/, 1)[0].slice(0, 320);
-export async function runProjectChecks({ runtime, report, dshRoot } = {}) {
+export async function runProjectChecks({ runtime, report, dshRoot, chatOnly = false } = {}) {
   let result;
-  const executable = resolve(runtime || process.env.DSH_DESKTOP_EXE || (process.versions.electron ? process.execPath : desktop));
+  const executable = resolve(runtime || desktopRuntime());
   try {
     if (!existsSync(executable) || !lstatSync(executable).isFile()) throw new Error('Installed Electron runtime not found.');
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', ...(dshRoot ? { DSH_GOAL_WAIT_DSH_ROOT: dshRoot } : {}) };
     delete env.NODE_TEST_CONTEXT;
-    const child = spawnSync(executable, [resolve(here, 'check-runtime.mjs'), ...(report ? ['--full-diagnostics'] : [])], {
+    const child = spawnSync(executable, [resolve(here, 'check-runtime.mjs'), ...(chatOnly ? ['--chat-only'] : []), ...(report ? ['--full-diagnostics'] : [])], {
       env, cwd: resolve(here, '..'), encoding: 'utf8', timeout: 90000, maxBuffer: 512 * 1024, windowsHide: true,
     });
     if (child.error) throw child.error;
@@ -35,12 +39,17 @@ export async function runProjectChecks({ runtime, report, dshRoot } = {}) {
 }
 function args(values) {
   const result = {};
-  for (let i = 0; i < values.length; i += 2) {
+  for (let i = 0; i < values.length; i++) {
     const key = values[i];
+    if (key === '--chat-only') {
+      if (result.chatOnly) throw new Error('Duplicate check option.');
+      result.chatOnly = true;
+      continue;
+    }
     if (!['--runtime', '--report', '--dsh-root'].includes(key) || !values[i + 1] || values[i + 1].startsWith('--')) throw new Error('Use --runtime, --report, or --dsh-root with one path each.');
     const name = key === '--dsh-root' ? 'dshRoot' : key.slice(2);
     if (Object.hasOwn(result, name)) throw new Error('Duplicate check option.');
-    result[name] = values[i + 1];
+    result[name] = values[++i];
   }
   return result;
 }

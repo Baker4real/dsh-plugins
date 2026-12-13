@@ -22,7 +22,7 @@ if (!process.versions.electron) {
   mkdirSync(root, { recursive: true });
   const result = { status: 'running', version: manifest.version, sourceEntry: manifest.exports['.'], noRegisterHooks: true, scope: 'Native ESM public export and exact cold-entry source closure; Host SDK bare-import aliases still require actual activation.', resolved: {} };
   try {
-    assert.equal(manifest.version, '1.2.0');
+    assert.match(manifest.version, /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/, 'Expected a stable package version.');
     assert.equal(manifest.exports['.'], './index-v2.js');
     const profileDir = process.env.DSH_PROFILE_DIR || resolve(process.env.DSH_HOME || resolve(homedir(), '.dsh'), 'profiles', 'desktop');
     const profile = createRequire(resolve(profileDir, 'package.json'));
