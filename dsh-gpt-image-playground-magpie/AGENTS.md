@@ -1,34 +1,17 @@
 # 生图工作台 · magpie 模型
 
-## 定位
-
-DeepSeek Harness 本地 bundle：让 `dsh-gpt-image-playground` 通过本机 magpie 网关使用幻灵AI 的 `ai/gpt-image-2.6-sunburst` 与 `ai/gpt-image-2.6-flare`。不是独立应用，不修改上游 vendored 工作台。
+DSH 本地 bundle 通过本机 magpie 网关为 `dsh-gpt-image-playground` 提供幻灵AI 模型。只接 `ai/gpt-image-2.6-sunburst` 与 `ai/gpt-image-2.6-flare`，排除 `codex/gpt-image-2`。不修改上游 vendored 工作台。
 
 ## 运行与验收
 
-- 运行前提：DSH desktop profile 安装本 bundle，magpie 网关在 `http://127.0.0.1:3425/v1`。
-- `npm test`：离线回归；`npm run check`：语法检查加全部测试。需要 Node 22+，禁止用真实生图作为日常测试。
-- `node scripts/verify-workbench-profile.mjs --leveldb <LevelDB目录>`：脱敏回读工作台配置；CDP 用法见 README。
-- 安装、升级和卸载先读 `D:\Codex\.codex\docs\agent-guidance\dsh-desktop-plugin-install.md`；本地源码升级不得重复 `install_bundle` 冒充更新。
+- 运行需在 DSH desktop profile 安装本 bundle，magpie 网关地址为 `http://127.0.0.1:3425/v1`。工作台版本和 Web 构建验收见上级 README「生图工作台的两个版本」。
+- 用 Node 22+ 跑 `npm test` 离线回归，`npm run check` 检查语法并跑全部测试。禁止用真实生图做日常测试。
+- 配置回读优先用 CDP（见 README），回退用 `node scripts/verify-workbench-profile.mjs --leveldb <LevelDB目录>`。只输出目标 profile 白名单字段。历史实机 CDP 未验证，LevelDB 通过不能证明该路径可用。
+- 安装、升级或卸载先读 `D:\Codex\.codex\docs\agent-guidance\dsh-desktop-plugin-install.md`。本地源码升级不得重复 `install_bundle` 冒充更新。
+- 办公室用 zip 快照，更新时须重传源码再安装。跨机更新或核对旧验收时查[部署记录和脚本位置](AGENTS.reference.md)，按证据目录中的 `step5a-staging.ps1`、`step5b-plugins.ps1` 定位步骤。
 
-## 技术栈
+## 目录与边界
 
-Node.js ESM；Cordis Host `webServer` 同源路由；`node:test`；无运行时 npm 依赖。README 的 Markdown 纳入 OKF，本文件是 Agent 控制文件，不纳入。
-
-## 目录与约定
-
-- `index.js`：Host 转发、同源与请求头边界、图片 URL 转 base64。
-- 网关不发布浏览器入口，不改工作台地址、存储或默认配置。工作台版本和 Web 构建验收见上级 README「生图工作台的两个版本」。
-- `scripts/verify-workbench-profile.mjs`：CDP 优先、LevelDB 回退，只输出目标 profile 白名单。
-- `test/`：同源路由、无客户端入口、卸载和脱敏回读测试。
-- `locale/`、`icon.svg`：插件管理展示资源。
-
-真实 Key、cookie、完整工作台存储和临时图片签名 URL 不写入源码、测试、文档或输出。路由只转发 allowlist 路径，拒绝跨源浏览器调用。
-
-## 历史部署证据（不是当前版本）
-
-2026-11-09：0.2.1 已在本机安装，两个模型均完成真实出图；离线测试和真实 LevelDB 回读通过。CDP 实机读取因 Edge 连接超时未验证，不能宣称该路径已 live verified。后续只在上游契约变化、运行异常或 CDP 可用时继续，无额外待办功能。
-
-2026-11-13：办公室也装了 0.2.1。那边的 `D:\agents\projects\dsh-plugins\dsh-gpt-image-playground-magpie` 是 a55824e 的 zip 快照，不是 Git 检出，提交与 zip 哈希记在同机的 `D:\agents\projects\dsh-plugins\OFFICE-SNAPSHOT.json`；本目录源码改了要重新传过去再装，步骤参考证据目录的 `step5a-staging.ps1`、`step5b-plugins.ps1`。办公室实机验收：路由 models 200、跨源 403、非 allowlist 路径 404，两个模型各出一张 1024×1024 PNG，用户导入配置后 LevelDB 回读 6 项检查全过。证据在家里的 `D:\agents\run-evidence\office-dsh-magpie-image-20261113\`。
-
-模型范围：只接上面两个幻灵模型。magpie 里的 `codex/gpt-image-2` 是用户 2026-11-13 明确不要的。
+- Node.js ESM，无运行时 npm 依赖。`index.js` 通过 Cordis Host `webServer` 处理同源转发、请求头和图片 URL 转 base64。只转发 allowlist 路径，拒绝跨源浏览器调用。
+- 网关不发布浏览器入口，不改工作台地址、存储或默认配置。真实 Key、cookie、完整工作台存储和临时图片签名 URL 不写入源码、测试、文档或输出。
+- `test/` 用 `node:test` 验证同源、无客户端入口、卸载和脱敏回读。`locale/`、`icon.svg` 用于插件管理展示。README 纳入 OKF，本入口不纳入。

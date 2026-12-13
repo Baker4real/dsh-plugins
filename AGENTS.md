@@ -1,6 +1,6 @@
 # DSH 插件集合
 
-本仓库汇集独立的 DeepSeek Harness 插件。根目录负责索引、Git 和跨包迁移，各包的源码、检查和安装按其自己的 AGENTS.md、README.md 与 package.json 执行。
+仓库根负责索引、Git 和跨包迁移，不作为 bundle 安装。进入目标包，按包内 `AGENTS.md`、`README.md` 和 `package.json` 修改源码、按需构建并运行已有检查。
 
 ## 目录
 
@@ -14,9 +14,9 @@
 
 ## 操作
 
-先进入目标包读取其规则并运行已有检查；评审阶段按 [CODING_STANDARDS.md](CODING_STANDARDS.md) 把关跨文件与插件边界判断。安装、移除和路径变更使用宿主 `plugin_manager`，根据 application/nextStep 验证；仓库根本身不是 bundle。
+跨文件和插件边界评审见 [CODING_STANDARDS.md](CODING_STANDARDS.md)。安装、移除和路径变更按包内说明使用宿主 `plugin_manager`，根据 application/nextStep 验证。
 
 - 本地提交前护栏位于 `.githooks/pre-commit`（调用 `scripts/pre-commit.mjs`，启用方式：`git config core.hooksPath .githooks`），按改动目录自动跑 `scripts/check-source.mjs` 与受影响包单测。
 - 宿主升级先看 [桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)。等各包改动冻结后串行跑整仓与 Desktop 检查。编写离线 `AgentLoop` 夹具时复用 [宿主服务装配](dsh-progress-guard/goal-wait/tests/host.js)。单包版本预检使用 `D:/Codex/tools/dsh-maint/Invoke-DshEvalCompat.ps1`。
 
-公开 Git 只收源码、测试、文档、锁文件和分发资源。凭据、依赖、profile 和本机运行证据保持在仓库外。子代理工作台的构建入口仍在其包目录执行，产物与源码一起提交。
+公开 Git 只收源码、测试、文档、锁文件和分发资源。凭据、依赖、profile 和本机运行证据留在仓库外。子代理工作台的构建产物与源码一起提交。
