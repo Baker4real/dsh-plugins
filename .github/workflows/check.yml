@@ -140,6 +140,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check generated preset overlays
         run: node scripts/preset-sync.mjs check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Test pressure diagnostics with synthetic events
+        run: python -B -m unittest discover -s tests -p test_pressure_history.py
       - name: Check all owned bundles, progress streaming, DevTools schemas, goal replay and daily guards
         run: node ../scripts/check-compat.mjs
       # Plain Node lacks Desktop's ASAR, native drivers and local checked PowerShell entry.

@@ -3,6 +3,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { inspectManifest } from "./dsh-inspect.mjs";
+import { checkDesktopPressure } from "./check-pressure.mjs";
 import { runCheckProcess } from "./run-check-process.mjs";
 
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -54,8 +55,10 @@ export async function checkLocalBundle({ projectRoot, resourcesPath, expectedHos
     if (error.code === "ERR_CHECK_CLEANUP") throw error;
     throw new Error(`pnpm run check failed (exit ${error.code ?? "unknown"}): ${String(error.message).slice(0, 500)} ${checkDiagnostic(error)}`);
   }
+  const pressure = project.name === "@local/dsh-compaction-256k"
+    ? await checkDesktopPressure(resourcesPath, await realpath(projectRoot)) : undefined;
   return {
-    status: "passed", checkedAt: new Date().toISOString(), projectRoot,
+    status: "passed", checkedAt: new Date().toISOString(), projectRoot, pressure,
     projectVersion: project.version, hostVersion: runtime.dshVersion, nodeVersion,
     command: "pnpm run check", testDependencyVersions: versions,
   };

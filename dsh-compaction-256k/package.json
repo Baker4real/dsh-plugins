@@ -1,12 +1,13 @@
 {
   "name": "@local/dsh-compaction-256k",
-  "version": "1.8.0",
+  "version": "1.9.1",
   "engines": { "dsh": "^0.2.2-rc.5" },
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node scripts/preset-sync.mjs check && node --check index.js && node --check settings.js && node --check preset-inspect.js && node --check source-inspect.js && node --check plugin-manager-tools.js && node --check compact-inspect.js && node --check local-bundle-check.js && node --check scripts/check-local-bundle.mjs && node --check scripts/dsh-inspect.mjs && node --check scripts/run-check-process.mjs && node --check scripts/dsh-desktop.mjs && node --check smoke/index.js && node --check smoke/retro/index.js && node --check smoke/ui-smoke.mjs && node --check smoke/opener/index.js && node --check context-meter/index.js && node --check context-meter/budget.js && node --check context-meter/client.js && node --check daily-update-guards/index.js && node --check daily-update-guards/schedule-tools.js && node --check daily-update-guards/pwsh-guard.js && node --test tests/*.test.js && node --test daily-update-guards/tests/*.test.js"
+    "test:history": "python -B -m unittest discover -s tests -p test_pressure_history.py",
+    "check": "node scripts/preset-sync.mjs check && node --check index.js && node --check settings.js && node --check preset-inspect.js && node --check source-inspect.js && node --check plugin-manager-tools.js && node --check compact-inspect.js && node --check local-bundle-check.js && node --check scripts/check-local-bundle.mjs && node --check scripts/check-pressure.mjs && node --check scripts/dsh-inspect.mjs && node --check scripts/run-check-process.mjs && node --check scripts/dsh-desktop.mjs && node --check smoke/index.js && node --check smoke/retro/index.js && node --check smoke/ui-smoke.mjs && node --check smoke/opener/index.js && node --check context-meter/index.js && node --check context-meter/budget.js && node --check context-meter/client.js && node --check daily-update-guards/index.js && node --check daily-update-guards/schedule-tools.js && node --check daily-update-guards/pwsh-guard.js && node --test tests/*.test.js && node --test daily-update-guards/tests/*.test.js"
   },
   "description": "Configurable official compaction thresholds, preset and Host source inspection, and bounded plugin-list tooling.",
   "peerDependencies": {
@@ -63,6 +64,7 @@
     "compact-inspect/locale/*.json",
     "local-bundle-check.js",
     "scripts/check-local-bundle.mjs",
+    "scripts/check-pressure.mjs",
     "scripts/dsh-inspect.mjs",
     "scripts/run-check-process.mjs",
     "scripts/dsh-desktop.mjs",
