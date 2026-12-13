@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Compaction remaining meter",
-    "description": "Show the remaining budget before automatic compaction. Click to set a session limit or follow the global threshold. Requires Configurable threshold compaction."
+    "description": "See remaining capacity, compaction progress, failures and retry conditions. Click to preview a session limit or follow the global setting. Requires Configurable threshold compaction."
   }
 }

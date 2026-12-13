@@ -41,10 +41,17 @@ test("a visible meter is not proof that the session editor is ready", async () =
   const { verifyObservation } = await import("../smoke/ui-observation.mjs");
   const expected = { scope: "session", thresholdK: 256 };
   const meter = { visible: true, budget: "host", scope: "session", configured: "262144", threshold: "131072",
-    remaining: "25", text: "压缩剩余 25% · 本会话 256K", title: "设定阈值：256K，当前模型预计触发点：128K" };
+    state: "normal", remaining: "25", text: "压缩剩余 25% · 本会话 256K", title: "设定阈值：256K，当前模型预计触发点：128K" };
   const dialog = { visible: true, mode: "custom", value: "256", sameRow: true };
   assert.equal(verifyObservation({ meter }, expected), true);
-  for (const bad of [{ visible: false }, { budget: "legacy" }, { scope: "global" }, { configured: "131072" },
+  assert.equal(verifyObservation({ meter }, { ...expected, typography: true }), false);
+  const waiting = { ...meter, state: "waiting", remaining: "0", text: "等待重试 · 502 · 本会话 256K" };
+  assert.equal(verifyObservation({ meter: waiting }, expected), true);
+  assert.equal(verifyObservation({ meter: { ...waiting, state: "running" } }, expected), false);
+  assert.equal(verifyObservation({ meter: { ...waiting, remaining: "12" } }, expected), false);
+  assert.equal(verifyObservation({ meter: { ...meter, state: "normal", remaining: "0", text: "压缩剩余 <1% · 本会话 256K" } }, expected), true);
+  for (const bad of [{ visible: false }, { state: undefined }, { remaining: "0", text: "压缩剩余 0% · 本会话 256K" },
+    { budget: "legacy" }, { scope: "global" }, { configured: "131072" },
     { threshold: "300000" }, { remaining: null }, { text: "压缩剩余 25%" }, { text: "压缩剩余 25% · 本会话 1256K" }]) {
     assert.equal(verifyObservation({ meter: { ...meter, ...bad } }, expected), false);
   }
@@ -53,4 +60,16 @@ test("a visible meter is not proof that the session editor is ready", async () =
   for (const bad of [null, { visible: false }, { mode: "global" }, { value: "128" }, { sameRow: false }]) {
     assert.equal(verifyObservation({ meter, dialog: bad && { ...dialog, ...bad } }, editor), false);
   }
+});
+
+test("dock typography matches the native context control, with separate semantic colors", async () => {
+  const { matchesDock } = await import("../smoke/ui-observation.mjs");
+  const native = { fontFamily: "system-ui", fontSize: "12px", fontWeight: "400", lineHeight: "20px", color: "gray" };
+  assert.equal(matchesDock(native, native, "normal"), true);
+  assert.equal(matchesDock(native, null, "normal"), false);
+  for (const changed of [{ fontSize: "13px" }, { fontWeight: "500" }, { lineHeight: "18px" }, { color: "black" }]) {
+    assert.equal(matchesDock({ ...native, ...changed }, native, "normal"), false);
+  }
+  assert.equal(matchesDock({ ...native, color: "red" }, native, "waiting"), true);
+  assert.equal(matchesDock({ ...native, fontSize: "13px" }, native, "running"), false);
 });

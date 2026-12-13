@@ -1,11 +1,11 @@
 {
   "name": "@local/dsh-compaction-context-meter",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "engines": { "dsh": "0.3.0-rc.1" },
-  "scripts": { "check": "node --check index.js && node --check client.js && node --check budget.js && node --test ../tests/context-meter.test.js" },
+  "scripts": { "check": "node --check index.js && node --check client.js && node --check budget.js && node --test ../tests/context-meter.test.js ../tests/threshold-acceptance.test.js ../tests/pressure.test.js" },
   "private": true,
   "type": "module",
-  "description": "Show the remaining compaction budget and edit session or global thresholds.",
+  "description": "Show compaction progress, failures and retry eligibility. Preview and edit session or global limits.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

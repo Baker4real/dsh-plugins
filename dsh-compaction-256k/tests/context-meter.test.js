@@ -84,6 +84,33 @@ test("unrelated events and repeated routes preserve projection state identity", 
   assert.equal(definition.apply(routed, requestHeader()), routed);
 });
 
+test("the meter tracks one compaction at a time and checkpoints only safe failure details", () => {
+  const def = fixture();
+  let state = def.init({ id: "one", agentPreset: "standard" });
+  const event = (type, id, error) => {
+    state = def.apply(state, { type, data: { turn: 1, compactionId: id, error } });
+    return def.wire.viewSchema.parse(def.wire.view(state));
+  };
+  assert.equal(event("compaction/start", "a").compacting, true);
+  assert.equal(event("compaction/end", "stale").compacting, true);
+  const failed = event("compaction/end", "a", "502 Bad Gateway: private detail https://example.invalid");
+  assert.equal(failed.compacting, undefined);
+  assert.equal(failed.failure, "502");
+  assert.equal(failed.retryAt, undefined);
+  assert.doesNotMatch(JSON.stringify([state, failed]), /private detail|example.invalid/);
+  assert.equal(event("compaction/start", "b").failure, undefined);
+  assert.equal(event("compaction/end", "b").failure, undefined);
+  assert.equal(event("compaction/start", "c").compacting, true);
+  assert.equal(event("compaction/end", "c", "no details").failure, "unknown");
+  event("compaction/start", "d");
+  assert.equal(event("compaction/end", "d", "compaction: insufficient savings (502 tokens, need 16384)").failure, "savings");
+  event("compaction/start", "e");
+  assert.equal(event("compaction/end", "e", "request rejected (503 tokens)").failure, "unknown");
+  event("compaction/start", "f");
+  assert.equal(event("compaction/end", "f", "Upstream HTTP status 502, retry").failure, "502");
+  assert.equal(def.wire.view(def.apply(state, requestHeader("different"))).failure, undefined);
+});
+
 test("Host prices each request and the dock displays it without any timeline dependency", async () => {
   let component;
   let snapshot = { status: "ready", value: {} };
@@ -118,15 +145,26 @@ test("Host prices each request and the dock displays it without any timeline dep
   state = def.apply(state, header);
   const context = { type: "request/context", data: { provider: "deepseek", model: "k3", contextWindow: 262_144 } };
   state = def.apply(state, context);
-  const render = (definition = def) => {
+  const render = (definition = def, patch = {}, projectedTokens = 131_072) => {
     const settings = definition.wire.viewSchema.parse(definition.wire.view(state));
     return component({ t: (key, args) => labels[key].replace(/\{(\w+)\}/g, (_, name) => args[name]), useProjection(key) {
       assert.ok(["compactionSettings", "contextPressure"].includes(key));
-      return key === "compactionSettings" ? { ...settings, sessionKey } : { projectedTokens: 131_072, contextWindow: 262_144 };
+      return key === "compactionSettings" ? { ...settings, sessionKey, ...patch } : { projectedTokens, contextWindow: 262_144 };
     } });
   };
   assert.equal(def.wire.view(state).effectiveThresholdTokens, 131_072);
   assert.equal(render()["data-compaction-remaining"], 0);
+  assert.equal(render()["data-compaction-state"], "reached");
+  assert.match(render().children.at(-1), /已达阈值/);
+  assert.match(render(def, {}, 131_071).children.at(-1), /<1%/);
+  assert.match(render(def, { compacting: true }, 90_000).children.at(-1), /正在压缩/);
+  assert.match(render(def, { failure: "502" }).children.at(-1), /压缩失败.*502/);
+  const waiting = render(def, { failure: "502", retryAt: 145_000 });
+  assert.match(waiting.children.at(-1), /等待重试.*502/);
+  assert.match(waiting.title, /13,928/);
+  assert.equal(render(def, { failure: "502", retryAt: 145_000 }, 145_000)["data-compaction-state"], "retry-ready");
+  assert.equal(render(def, { failure: "502", retryAt: 145_000 }, 99_000)["data-compaction-state"], "normal");
+  assert.match(render(def, { failure: "502" }, 99_000).title, /上次压缩失败.*502/);
   assert.equal(render()["data-compaction-budget"], "host");
   assert.equal(def.apply(state, context), state);
   state = def.apply(state, requestHeader());
@@ -141,7 +179,7 @@ test("Host prices each request and the dock displays it without any timeline dep
   snapshot = { status: "ready", value: { thresholdK: 160 } };
   assert.equal(render().children.at(-1), "压缩剩余 20% · 阈值 160K");
   snapshot = { status: "ready", value: { thresholdK: 160, sessionThresholds: { [sessionKey]: 128 } } };
-  assert.equal(render().children.at(-1), "压缩剩余 0% · 本会话 128K");
+  assert.equal(render().children.at(-1), "已达阈值 · 本会话 128K");
   snapshot = { status: "ready", value: { thresholdK: 160, sessionThresholds: { other: 128 } } };
   assert.equal(render().children.at(-1), "压缩剩余 20% · 阈值 160K");
   snapshot = { status: "ready", value: {} };
@@ -211,7 +249,8 @@ test("the session editor stages custom and follow choices, then saves only the s
   assert.equal(typeof dock, "function");
   const props = globalEditor({ t: (key, args) => key === "tokens" ? args.tokens : key });
   let closed = 0;
-  const settings = { ...props, sessionKey: key, close() { closed++; } };
+  const settings = { ...props, sessionKey: key, close() { closed++; },
+    usage: { usedTokens: 98_304, effective: 262_144, official: 393_216, status: { state: "normal" } } };
   const state = [];
   let index;
   const render = () => { index = 0; return props.tag(settings); };
@@ -220,12 +259,32 @@ test("the session editor stages custom and follow choices, then saves only the s
   const submit = () => render().onSubmit({ preventDefault() {}, stopPropagation() {} });
   const mode = value => find(node => node?.type === "radio" && node.value === value);
   assert.equal(mode("global")?.checked, true);
+  const gauge = () => find(node => node?.role === "meter");
+  assert.equal(gauge()?.["aria-valuenow"], 98_304);
+  assert.equal(gauge()["aria-valuemax"], 262_144);
+  find(node => node?.tag === "button" && node.children.includes("512K")).onClick();
+  assert.equal(mode("custom").checked, true);
+  assert.equal(gauge()["aria-valuemax"], 393_216, "preview respects the lower model ceiling");
+  assert.equal(writes.length, 0);
+  settings.usage.status = { state: "waiting", label: "waiting", detail: "retryDetail" };
+  assert.ok(fields(render()).includes("retryDetail"));
+  saved.value.thresholdK = 192;
+  assert.equal(find(node => node?.["data-compaction-input"] !== undefined).disabled, true);
+  assert.equal(mode("global").disabled, true);
+  assert.equal(find(node => node?.tag === "button" && node.children.includes("128K")).disabled, true);
+  find(node => node?.tag === "button" && node.children.includes("reload")).onClick();
+  assert.equal(find(node => node?.["data-compaction-input"] !== undefined).value, "192");
+  saved.value.thresholdK = 256;
+  mode("global").onChange();
+  assert.equal(gauge()["aria-valuemax"], 262_144);
+  find(node => node?.tag === "button" && node.children.includes("256K")).onClick();
   mode("custom").onChange();
   assert.equal(mode("custom").checked, true);
   const input = () => find(node => node?.["data-compaction-input"] !== undefined);
   assert.equal(find(node => node?.type === "submit").disabled, false);
   assert.equal(fields(render()).includes("globalLimit"), false);
   input().onChange({ target: { value: "0" } });
+  assert.equal(gauge(), undefined);
   assert.equal(find(node => node?.type === "submit").disabled, true);
   await submit();
   assert.equal(writes.length, 0);
@@ -304,6 +363,26 @@ async function projectionHost(ctx) {
     } finally { await data.close(); }
   };
 }
+
+test("a v4 row replays the failure once and restores only safe v5 facts without a live cooldown", async t => {
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const project = await projectionHost(ctx);
+  await ctx.sessionProjections.register(fixture());
+  const previous = { compactionSettings: { ver: 4, seq: 4, val: { sessionId: "retry", preset: "standard" } } };
+  const events = [requestHeader(),
+    { type: "request/context", data: { provider: "deepseek", model: "k3", contextWindow: 524_288 } },
+    { type: "compaction/start", data: { compactionId: "attempt", turn: 1 } },
+    { type: "compaction/end", data: { compactionId: "attempt", turn: 1, error: "HTTP 502 PRIVATE" } }];
+  const replay = await project("retry", events, previous);
+  assert.equal(replay.cached, false);
+  assert.equal(replay.checkpoint.compactionSettings.ver, 5);
+  assert.doesNotMatch(JSON.stringify(replay.checkpoint), /PRIVATE/);
+  const restored = await project("retry", [], replay.checkpoint);
+  assert.equal(restored.cached, true);
+  assert.equal(restored.snapshot.values.compactionSettings.failure, "502");
+  assert.equal(restored.snapshot.values.compactionSettings.retryAt, undefined);
+});
 
 test("a preset selected after creation supersedes the header and cached pre-selection settings", async t => {
   const ctx = new Context();
@@ -417,7 +496,7 @@ test("the host registry can load history and restore saved compaction state", as
     ], legacy);
     assert.equal(replay.cached, false);
     assert.equal(replay.snapshot.values.compactionSettings.effectiveThresholdTokens, 131_072);
-    assert.equal(replay.checkpoint.compactionSettings.ver, 4);
+    assert.equal(replay.checkpoint.compactionSettings.ver, 5);
     const v2 = await project(id, [requestHeader()], { compactionSettings: { ver: 2, seq: 1, val: { preset: "standard" } } });
     assert.equal(v2.cached, false);
     const initial = ctx.sessionProjections.getProjections(data);

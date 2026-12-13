@@ -80,7 +80,7 @@ def report(records, limit=5):
             duration = now - start if None not in (now, start) and now >= start else None
             elapsed += duration or 0
             unpriced += duration is None
-            row.update(end=line, durationMs=duration)
+            row.update(end=line, durationMs=duration, hasError=data.get("error") is not None)
             committed += row["replaced"]
             unchanged += not row["replaced"]
             repeated += row["replaced"] and row["checkpointOnly"]

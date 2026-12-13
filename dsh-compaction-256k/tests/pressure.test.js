@@ -7,6 +7,7 @@ import { SessionStore } from "@deepseek-ai/dsh-session-store";
 import ProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import { compactCheckpointSource } from "@deepseek-ai/dsh-compaction";
 import Engine from "../index.js";
+import { createCompactionSettingsProjection } from "../context-meter/index.js";
 
 const K = 1024;
 const text = tokens => [{ type: "text", text: "x".repeat(tokens * 4) }];
@@ -140,6 +141,31 @@ test("a near-copy cannot replace history and repeated automatic checks wait for 
   f.add(20 * K);
   await f.check();
   assert.equal(f.requests.length, 2);
+});
+
+test("retry guidance follows the live engine's cooldown, never a replayed failure alone", async () => {
+  const f = await conversation({ output: attempt => attempt === 1 ? 133 * K : 8 * K });
+  let live = f.agent;
+  const definitions = new Map([["standard", { config: { plugins: [{ name: "@local/dsh-compaction-256k" }] } }]]);
+  const def = createCompactionSettingsProjection({
+    get: key => key === "agents" ? { get: id => id === f.session.id ? live : undefined } : undefined,
+    agentPresets: { definitions, serviceFor: agent => agent === f.agent ? f.engine : undefined },
+  });
+  const handle = await f.ctx.sessionProjections.register(def);
+  const view = () => def.wire.viewSchema.parse(def.wire.view(handle.stateOf(f.session)));
+  f.session.append("request/context", { provider: "test", model: "large", contextWindow: 922000 });
+  f.add(134 * K);
+  f.add(104 * K);
+  await assert.rejects(f.check(), /insufficient savings/);
+  assert.equal(view().failure, "savings");
+  assert.equal(view().retryAt, 278 * K);
+  live = undefined;
+  assert.equal(view().retryAt, undefined);
+  live = f.agent;
+  f.add(20 * K);
+  await f.check();
+  assert.equal(view().failure, undefined);
+  assert.equal(view().retryAt, undefined);
 });
 
 test("a few small records after a checkpoint do not restart the summary loop", async () => {

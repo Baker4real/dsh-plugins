@@ -14,7 +14,7 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 
 同一次压力检查只解析一次目标模型信息，阈值计算和官方压缩引擎使用相同结果。不同检查、切换模型和并发会话不共用该结果。查询期间取消请求，不会进入后续裁剪。
 
-**当前会话**：点击输入框下方的「压缩剩余」。直接输入正整数会选中「自定义」，右侧显示换算后的 tokens。点「保存」后显示「本会话 128K」等字样；即使数值与全局相同也能固定。选「跟随全局」并保存只清除本会话的独立设置。「取消」或 Esc 放弃草稿。新会话按自己的 ID 取值，不继承其他会话的独立设置。
+**当前会话**：点击输入框下方的压缩状态。点击数字输入正整数，或选 128K、256K、384K、512K，都会切换到「自定义」。刻度尺按当前用量和预计触发点预览余量。只有点「保存」才会修改本会话，即使数值与全局相同也能固定。选「跟随全局」并保存只清除本会话的独立设置。「取消」、关闭或 Esc 放弃草稿。新会话按自己的 ID 取值，不继承其他会话的独立设置。
 
 在 **插件 → 已安装插件 → 可配置阈值自动压缩** 修改全局值。「恢复默认」恢复 256K，保留单独设置。1K = 1,024 tokens。两个入口均由 `context-meter/` 提供，两个包都要启用。升级后按管理器的 `application` 和 `nextStep` 处理重载，再用新会话核对引擎和余量。
 
@@ -59,7 +59,11 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens))
 
 ## 压缩余量 UI
 
-`context-meter/` 是独立 bundle。`compactionSettings` 第 4 版检查点保存会话 ID、当前预设、路由、`request/header` 的输出上限和匹配的 `request/context` 窗口。`agent-preset/selected` 会更新创建时的预设，旧检查点按宿主协议从日志重放。Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，在会话空闲时也可使用 Host 传来的模型上限刷新余量。窗口未知或预算无效时只显示阈值，关闭自动压缩或预设没有本地引擎时不显示。用量来自 `contextPressure`，达到触发点时显示 0%。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
+`context-meter/` 是独立 bundle。`compactionSettings` 第 5 版检查点保存会话 ID、预设、路由、输出上限、模型窗口、进行中的压缩 ID 和最近失败类别。旧检查点按宿主协议从日志重放。`compaction/start` 和 `compaction/end` 按 ID 配对，错误只保留分类或 HTTP 状态码。重试门槛仅从当前会话引擎读取，按模型和有效阈值匹配，不写入缓存。
+
+输入框下方会区分「已达阈值」「正在压缩」「上次压缩失败」「等待重试」和「可重试」。等待期间点开可查看估计还需增加的用量，空闲时可以发送 `/compact`。仅有历史失败记录时不推断正在等待。保存阈值不会主动发起压缩。
+
+Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，使用 `contextPressure` 的用量和模型上限刷新余量。窗口未知或预算无效时不显示百分比，关闭自动压缩或预设没有本地引擎时不显示控件。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
 
 ## 每日更新工具守卫
 
@@ -93,7 +97,7 @@ $node = "$desktop/resources/runtime/primary-runtime/dependencies/node/bin/node.e
 py -3.14 -B scripts/pressure_history.py --limit 5
 ```
 
-`recent` 只返回最近 1～20 次闭合记录的行号、计数和用量。`committed` 统计有对应摘要替换的事务，`checkpointOnly` 只计其中仅改写一份旧摘要的次数。`withoutReplacement`、`unclosed` 和 `unmatchedEnds` 分列缺失替换和配对不完整的情况。`durationMs` 只合计时间戳有效的闭合事务。`medianGapMs` 只比较同一轮相邻步骤，包含工具和模型等待。
+`recent` 返回最近 1～20 次闭合事务。`hasError` 表示结束事件附带错误，可能包括取消。核对写入看 `replaced`。`committed` 统计有对应替换的事务，`checkpointOnly` 只计其中仅改写一份旧摘要的次数。`withoutReplacement`、`unclosed` 和 `unmatchedEnds` 分列缺失替换和配对不完整的情况。时间戳缺失时该次 `durationMs` 为 `null`，计入 `unknownDurations`。总耗时只合计时间有效的事务。`medianGapMs` 只比较同一轮相邻步骤，包含工具和模型等待。
 
 `before`、`after` 取同一轮前后请求输入量（含缓存读写），缺失时为 `null`。连续多次压缩可能共用同一对请求，不能逐次相加或据此反推触发瞬间的估算量。诊断不输出消息、工具参数或错误正文。`pnpm run test:history` 用合成事件验证统计和会话选择，不需要真实会话。
 
@@ -121,10 +125,10 @@ DSH 内使用现有 Host `Source.searchFile`。Codex 未暴露该 Provider 时�
 - 完整门禁：使用 DSH bundled Node 24+ 运行 `pnpm run check`，覆盖主 bundle、`context-meter/`、`daily-update-guards/`、`smoke/` 的语法和全部测试。仓库 CI 的 `compaction-tests` job 在 windows-latest 用普通 Node 24 跑 `tests/`；`local-bundle-check` 的 5 个测试需要 DSH 自带的 Node 和 pnpm，在普通 Node 下标为跳过。`daily-update-guards/tests/` 的原生预检要调用本机的 `D:/Codex/.codex/scripts/Invoke-CheckedPowerShell.ps1`，不进 CI。这两部分只有本地完整门禁会跑。
 - Host `Preset.listEntries` 按 `name: @local/dsh-compaction-256k` 查五个预设的引擎和回退值。Host `Config.listConfigs` 按 `name: @local/dsh-compaction-256k/settings` 查配置入口，由此取得 `packageDir` 供根包 `Deployment.preflight` 的 `installedDirectory` 使用。根包只在预设内挂载，直接查根包 Config 可能为空。页面注册看 `conversation.composer.dock` 和 `plugins.bundle.config`，再单独验证控件可见性。
 - 查询 Client API：先用 `Inspect.method` 预查，`Service.listService` 的精确参数是 `service`。当前版本的 `configForms` 可能不在目录中，直接按 `SourceNav` 查 `@deepseek-ai/dsh-client-ui-settings` 的 `src/client/config-form-types.ts`，配置槽归属由 `SourceNav.slot` 定位。不要把包级槽的 `form` 当成必传参数。
-- 混载检查：`node --test tests/threshold-acceptance.test.js` 用上一版预算模块的导出面加载两个入口，并对比余量、会话作用域及弹窗证据。此检查随已有测试运行；遇到 `restart-required` 仍须重启后验证真实运行代次。
-- `node scripts/dsh-desktop.mjs projections [--since <ISO 时间>] [--limit 1..50]` 只读 `$DSH_HOME`（默认 `~/.dsh`）下的会话缓存。第 4 版不缓存阈值，确认当前设定应核对页面 `data-compaction-configured`、作用域及实际会话。会话日志是多帧 zstd，读取用支持多帧的工具。
+- 遇到余量一直显示 0% 或前端已更新、状态却缺失时，先查 `Deployment.preflight` 的 `summary: true`，再查目标会话和页面。`restart-required` 需要完整重启后重新观察目标会话。`node --test tests/context-meter.test.js tests/threshold-acceptance.test.js` 覆盖旧检查点回放、混载和状态检查。
+- `node scripts/dsh-desktop.mjs projections --session $env:DSH_SESSION_ID` 精确读取当前会话缓存。`matched=0` 表示未命中，勿改用最新会话代替。`compactionVersion` 只说明该缓存最近写入的投影版本。第 5 版不缓存阈值，确认设定看页面 `data-compaction-configured` 和作用域。压缩结果按[历史事务](#排查长会话反复压缩)复查。批量排查可省略 `--session`，按需加 `--since <ISO 时间>` 和 `--limit 1..50`。
 - 新会话：安装 `smoke/` 下的一次性 bundle，读取 `D:/agents/run-evidence/dsh-compaction-256k/smoke-result.json`，然后移除 smoke bundle。结果覆盖 Host 引擎、真实 `compactionSettings` 投影，以及紧凑 Inspect 相对原工具的字符缩减；任一失败都不能验收。
 - Retro Host 回归：`smoke/retro/` 新建独立 Agent，不向模型发请求。验证原生技能目录、完整正文→重复短回执→显式重载、原生定义身份及命令预检正负控制，结果写入 `D:/agents/run-evidence/dsh-compaction-256k/retro-smoke.json`。通过 `plugin_manager` 安装后读取结果，再移除 fixture。只有本次 `status: pass` 表示通过。fixture 是一次性验收工具，省略库存 locale 和图标。
-- 真实 UI：Desktop 用 `Page.inspect` 确认实际 origin/path，再在同一会话用 `dsh_page` 分别查 `button[data-compaction-configured][data-compaction-scope]` 和已打开的 `dialog[open] [data-compaction-editor=session]`。有授权的浏览器测试页通过已连接的本机代理运行 `node smoke/ui-smoke.mjs <origin/path> --scope global --thresholdK 256`，需唯一页面、已有用量且余量可见。打开弹窗后加 `--dialog` 检查模式、数值、按钮同排。脚本只读，不打开页面或记录聊天内容。仅布局通过不证明写入：在隔离会话保存自定义值，重载后用 `--scope session --thresholdK <值>` 回读，再确认另一个会话未变，最后恢复原设置。
+- 真实 UI 在 Desktop 用 `Page.inspect` 确认实际 origin/path，再在同一会话用 `dsh_page` 分别查 `button[data-compaction-state]` 和已打开的 `dialog[open] [data-compaction-editor=session]`。有授权的浏览器测试页通过已连接的本机代理运行 `node smoke/ui-smoke.mjs <origin/path> --scope global --thresholdK 256`，需唯一页面、已有用量且余量可见。统计栏换样式时，移开指针并加 `--typography`，与同栏原生上下文按钮比较字体、字号、字重、行高及常态颜色。打开弹窗后加 `--dialog` 检查模式、数值、按钮同排。脚本只读，不打开页面或记录聊天内容。验证保存时，在隔离会话保存自定义值，重载后用 `--scope session --thresholdK <值>` 回读，再确认另一个会话未变，最后恢复原设置。
 
 完整维护步骤见 `D:/Codex/.codex/docs/agent-guidance/host-runbook/dsh-compaction.md`。

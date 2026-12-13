@@ -61,7 +61,7 @@ test("projections lists the newest sessions' threshold and pressure fields witho
   assert.deepEqual(output.sessions, [
     {
       session: "session-new", cacheUpdatedAt: "2026-11-14T00:00:00.000Z", createdAt: "2026-11-13T08:00:00.000Z", agentPreset: "cordis",
-      compactionSettings: settings, contextPressure: pressure, compactions: 2,
+      compactionVersion: 1, compactionSettings: settings, contextPressure: pressure, compactions: 2,
     },
     { session: "session-torn", cacheUpdatedAt: "2026-11-10T00:00:00.000Z", error: "invalid JSON" },
   ]);
@@ -72,11 +72,22 @@ test("projections reports missing rows as null and filters by --since", async (t
   const all = JSON.parse((await cli(root)).stdout);
   assert.deepEqual(all.sessions.at(-1), {
     session: "session-old", cacheUpdatedAt: "2026-11-01T00:00:00.000Z", createdAt: null, agentPreset: "standard",
-    compactionSettings: null, contextPressure: null, compactions: 0,
+    compactionVersion: null, compactionSettings: null, contextPressure: null, compactions: 0,
   });
   const recent = JSON.parse((await cli(root, "--since", "2026-11-09")).stdout);
   assert.equal(recent.matched, 2);
   assert.deepEqual(recent.sessions.map((session) => session.session), ["session-new", "session-torn"]);
+});
+
+test("an exact session is selected before the limit and never falls back to a recent session", async (t) => {
+  const root = await dshHome(t);
+  const read = async id => JSON.parse((await cli(root, "--session", id, "--limit", "1")).stdout);
+  const old = await read("session-old");
+  assert.equal(old.matched, 1);
+  assert.equal(old.sessions[0].session, "session-old");
+  assert.deepEqual((await read("session-")).sessions, []);
+  assert.deepEqual((await read("session-missing")).sessions, []);
+  await assert.rejects(read("../session-new"), /exact session ID/);
 });
 
 test("projections rejects unbounded or malformed options", async (t) => {

@@ -13,7 +13,12 @@ const pick = (value, fields) => Object.fromEntries(fields.filter((field) => Obje
 // The running Host rewrites one cache file per session; only threshold and pressure fields leave this function,
 // never titles, todos, working directories or message surfaces.
 async function projections(args) {
-  const { values } = parseArgs({ args, options: { home: { type: "string" }, since: { type: "string" }, limit: { type: "string" } } });
+  const { values } = parseArgs({ args, options: {
+    home: { type: "string" }, session: { type: "string" }, since: { type: "string" }, limit: { type: "string" },
+  } });
+  if (values.session !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(values.session)) {
+    throw new Error("--session requires one exact session ID");
+  }
   const since = values.since === undefined ? -Infinity : Date.parse(values.since);
   if (Number.isNaN(since)) throw new Error("--since must be an ISO date or time");
   const limit = Number(values.limit ?? 10);
@@ -21,7 +26,7 @@ async function projections(args) {
   const cache = join(resolve(values.home ?? process.env.DSH_HOME ?? join(homedir(), ".dsh")), "storages", "session_projcache", "sessions");
   const files = [];
   for (const name of await readdir(cache)) {
-    if (!name.endsWith(".json")) continue;
+    if (!name.endsWith(".json") || (values.session !== undefined && name !== `${values.session}.json`)) continue;
     const { mtimeMs } = await stat(join(cache, name));
     if (mtimeMs >= since) files.push({ name, mtimeMs });
   }
@@ -37,6 +42,7 @@ async function projections(args) {
         ...entry,
         createdAt: Number.isFinite(identity?.createdAt) ? new Date(identity.createdAt).toISOString() : null,
         agentPreset: rows.agentPreset?.val ?? null,
+        compactionVersion: Number.isSafeInteger(rows.compactionSettings?.ver) ? rows.compactionSettings.ver : null,
         compactionSettings: settings ? pick(settings, SETTINGS_FIELDS) : null,
         contextPressure: pressure ? pick(pressure, PRESSURE_FIELDS) : null,
         compactions: rows.contextTimeline?.val?.totals?.compactions ?? null,
@@ -57,9 +63,9 @@ try {
       "check: run the project's full pre-activation check",
       "manifest/search/files/read: see dsh-inspect.mjs --help",
       "Captures and waits for a hidden Electron Node child; never opens the desktop UI.",
-      `dsh-desktop.mjs projections [--home <DSH home>] [--since <ISO time>] [--limit 1..${MAX_PROJECTIONS}]`,
+      `dsh-desktop.mjs projections [--home <DSH home>] [--session <exact ID>] [--since <ISO time>] [--limit 1..${MAX_PROJECTIONS}]`,
       "projections: plain Node read of the session projection cache, newest first; prints createdAt, agentPreset,",
-      "compactionSettings, contextPressure and the compaction count only. --home defaults to $DSH_HOME, then ~/.dsh.",
+      "compactionVersion, compactionSettings, contextPressure and the compaction count only. --home defaults to $DSH_HOME, then ~/.dsh.",
     ].join("\n"));
   } else if (action === "projections") {
     process.stdout.write(`${JSON.stringify(await projections(args))}\n`);

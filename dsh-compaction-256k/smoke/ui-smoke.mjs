@@ -5,6 +5,7 @@ import { verifyObservation } from "./ui-observation.mjs";
 const proxy = process.env.WEB_ACCESS_PROXY ?? "http://localhost:3456";
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   scope: { type: "string" }, thresholdK: { type: "string" }, dialog: { type: "boolean" },
+  typography: { type: "boolean" },
 } });
 if (positionals.length !== 1) throw new Error("Pass the exact connected page origin and path");
 const url = new URL(positionals[0]);
@@ -34,6 +35,12 @@ const expression = `(() => {
   const matches = [...document.querySelectorAll("button[data-compaction-remaining][aria-haspopup=dialog]")].filter(visible);
   if (matches.length !== 1) return { meter: null };
   const element = matches[0];
+  const styleOf = node => {
+    if (!visible(node) || node.matches(":hover")) return null;
+    const { fontFamily, fontSize, fontWeight, lineHeight, color } = getComputedStyle(node);
+    return { fontFamily, fontSize, fontWeight, lineHeight, color };
+  };
+  const native = element.closest("[data-composer-dock]")?.querySelector(":scope > :last-child button");
   const editor = element.nextElementSibling?.querySelector("[data-compaction-editor=session]");
   const buttons = [...(editor?.querySelectorAll(".dsh-compaction-actions button") ?? [])];
   const input = editor?.querySelector("[data-compaction-input]");
@@ -46,7 +53,8 @@ const expression = `(() => {
     } : null,
     meter: {
       visible: true, text: element.innerText.trim(),
-      budget: element.dataset.compactionBudget, scope: element.dataset.compactionScope,
+      ...(${Boolean(values.typography)} && { style: styleOf(element), nativeStyle: styleOf(native) }),
+      budget: element.dataset.compactionBudget, scope: element.dataset.compactionScope, state: element.dataset.compactionState,
       configured: element.dataset.compactionConfigured,
       remaining: element.getAttribute('data-compaction-remaining'),
       threshold: element.getAttribute('data-compaction-threshold'),

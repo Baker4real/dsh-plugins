@@ -50,6 +50,17 @@ class PressureHistory(unittest.TestCase):
         self.assertIsNone(result["recent"][0]["after"])
         self.assertNotIn("PRIVATE", json.dumps(result))
 
+    def test_error_evidence_does_not_need_timestamps_or_disclose_messages(self):
+        records = [{"type": "compaction/start", "data": {"compactionId": "a"}},
+                   event("compaction/end", 5, compactionId="a", error="HTTP 502 PRIVATE"),
+                   event("compaction/start", 7, compactionId="b"),
+                   event("compaction/end", 8, compactionId="b"), *attempt(10, "c", 0)]
+        result = report(enumerate(records, 1))
+        self.assertEqual([row["hasError"] for row in result["recent"]], [True, False, False])
+        self.assertEqual(result["unknownDurations"], 1)
+        self.assertIsNone(result["recent"][0]["durationMs"])
+        self.assertNotIn("PRIVATE", json.dumps(result))
+
     def test_session_selection_requires_one_exact_match(self):
         with TemporaryDirectory() as root:
             home = Path(root)
