@@ -18,34 +18,34 @@ export function registerToolGuards(ctx) {
     track('glob', () => globs.delete(agent.id));
   }
 
-  function currentGlob(agent, toolSet) {
+  function currentGlob(agent) {
     const native = globs.get(agent?.id);
-    return native && agent.ctx.tools.get('glob', agent, toolSet) === native ? native : undefined;
+    return native && agent.ctx.tools.get('glob', agent) === native ? native : undefined;
+  }
+
+  function localGlob(exec) {
+    // Only an unbound call can reuse the Host's working directory and subprocess.
+    if (exec.host !== undefined || exec.name !== 'glob' || !explicitGitGlob(exec.arguments)) return;
+    const native = globs.get(exec.agent?.id);
+    if (native === exec.definition) return native;
   }
 
   // Wait for the initial agent scopes before publishing the waterfalls.
   function registerHooks() {
     ctx.on('tools/execute', async (exec, next) => {
-      if (exec.name !== 'glob' || !explicitGitGlob(exec.arguments)) return next();
-      const nativeGlob = currentGlob(exec.agent, exec.toolSet);
+      const nativeGlob = localGlob(exec);
       if (!nativeGlob) return next();
-      // Start the budget before the original call and drain it before returning.
-      const previousSignal = exec.signal;
-      exec.signal = AbortSignal.any([previousSignal, AbortSignal.timeout(nativeGlob.timeoutMs ?? 30_000)]);
-      try {
-        const result = await next();
-        return await recoverExplicitGitGlob(ctx, exec, result, nativeGlob);
-      } finally {
-        exec.signal = previousSignal;
-      }
+      // The pipeline budgets the original call. Charge that elapsed time to the follow-up too.
+      const signal = AbortSignal.any([exec.signal, AbortSignal.timeout(nativeGlob.timeoutMs ?? 30_000)]);
+      const result = await next();
+      return recoverExplicitGitGlob(ctx, { ...exec, signal }, result, nativeGlob);
     });
 
     ctx.on('tools/post-execute', async (exec, result, next) => {
       const decision = await next();
-      if (exec.name === 'glob' && currentGlob(exec.agent, exec.toolSet)) return projectGitGlob(exec, result, decision);
+      if (localGlob(exec)) return projectGitGlob(exec, result, decision);
       if (exec.name !== 'skill') return decision;
-      const nativeSkill = exec.agent?.ctx.tools.get('skill', exec.agent, exec.toolSet);
-      return projectLoadedSkill(exec, result, decision, nativeSkill);
+      return projectLoadedSkill(exec, result, decision, exec.definition);
     });
   }
 

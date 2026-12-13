@@ -71,8 +71,12 @@ function checkProject(root, resources) {
   if (!stage('runtime', () => {
     anchor = runtimeAnchor(resources);
     const require = createRequire(pathToFileURL(anchor.path));
-    for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-session-projection', '@deepseek-ai/dsh-llm', 'zod']) require.resolve(name);
-    report.runtime = { executable: process.execPath, electron: process.versions.electron, node: process.versions.node, resources, dshVersion: anchor.manifest.version };
+    const dshVersion = require('@deepseek-ai/dsh/package.json').version;
+    for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session-data-persisted', '@deepseek-ai/dsh-session-projection', '@deepseek-ai/dsh-llm', 'zod']) {
+      require.resolve(name);
+      if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(require(`${name}/package.json`).version, dshVersion);
+    }
+    report.runtime = { executable: process.execPath, electron: process.versions.electron, node: process.versions.node, resources, dshVersion };
   })) return report;
 
   const contained = name => {
@@ -116,11 +120,12 @@ function checkProject(root, resources) {
     }
     assert.equal(manifest.scripts?.check, 'node scripts/check.mjs');
     assert.equal(manifest.exports?.['.'], './index.js');
-    assert.equal(manifest.exports?.['./client'], './client.js');
+    assert.equal(manifest.engines.dsh, report.runtime.dshVersion);
+    assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-llm'], report.runtime.dshVersion);
+    assert.equal(manifest.exports?.['./client'], undefined, 'The legacy renderer is an offline regression fixture only');
     assert.equal(manifest.exports?.['./icon'], './icon.svg');
     assert.equal(manifest.exports?.['./locale/*.json'], './locale/*.json');
-    assert.ok(manifest.dsh?.client?.platform === 'web' && manifest.dsh.client.immediately === true, 'Client manifest must declare immediate web loading');
-    assert.ok(manifest.dsh.client.inject?.includes('@deepseek-ai/dsh-client-ui-chat'), 'Client requires the official chat renderer');
+    assert.equal(manifest.dsh?.client, undefined, 'Leave assistant-step rendering to the official chat client');
     const patch = manifest.dsh?.bundle?.patch;
     assert.ok(typeof patch === 'string' && files.has(patch.replace(/^\.\//, '')), 'Bundle patch is outside distribution');
     // The package owns this deliberately small composition; reject undeclared/extra YAML rather than approximating a YAML parser.
@@ -179,7 +184,7 @@ function checkProject(root, resources) {
       const result = runTests(['client-lifecycle.test.js']);
       if (result.error || result.status !== 0) throw new Error(`Client lifecycle tests failed (exit ${result.status ?? 'unavailable'}): ${bounded(result.error?.message || `${result.stdout}\n${result.stderr}`)}`);
       report.coverage.clientLifecycle = 'passed';
-      return { file: 'tests/client-lifecycle.test.js', runtime: 'VM Slot boundary; no React/DOM mount' };
+      return { file: 'tests/client-lifecycle.test.js', runtime: 'Host-only manifest and legacy VM Slot regression, no React/DOM mount' };
     });
   } else {
     checks.push({ name: 'client-lifecycle', status: 'not-covered', details: { reason: 'tests/client-lifecycle.test.js is absent; syntax alone is not behavior coverage' } });

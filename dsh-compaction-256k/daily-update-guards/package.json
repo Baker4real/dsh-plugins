@@ -1,12 +1,13 @@
 {
   "name": "@local/daily-update-guards",
-  "version": "1.1.1",
+  "version": "1.2.2",
+  "engines": { "dsh": "0.3.0-rc.1" },
   "private": true,
   "type": "module",
-  "description": "Compact daily-update schedules and background job lists, and reject unsafe checked PowerShell command strings.",
+  "description": "Compact daily-update schedules and job lists and check PowerShell arguments in native and PTC calls.",
   "scripts": {
-    "test": "node --test tests/*.test.js",
-    "check": "node --check index.js && node --check schedule-tools.js && node --check pwsh-guard.js && node --check tests/fixtures.js && node --check tests/schedule-tools.test.js && node --check tests/pwsh-guard.test.js && node --check tests/pwsh-preflight.test.js && node --test tests/*.test.js"
+    "test": "node --import ../../scripts/compat-sdk.mjs --test tests/*.test.js",
+    "check": "node --check index.js && node --check schedule-tools.js && node --check pwsh-guard.js && node --check tests/fixtures.js && node --check tests/schedule-tools.test.js && node --check tests/pwsh-guard.test.js && node --check tests/pwsh-preflight.test.js && node --check tests/job-list-native.integration.js && node --check tests/ptc.integration.js && node --import ../../scripts/compat-sdk.mjs --test tests/*.test.js"
   },
   "exports": {
     ".": "./index.js",
@@ -23,7 +24,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "^0.2.2-rc.1"
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {

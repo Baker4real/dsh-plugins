@@ -113,17 +113,24 @@ async function checkNativeArguments(command, signal, cache) {
   }
 }
 
-export function createPwshGuardTool(original) {
+export function createPwshPreflight() {
   const cache = { checker: undefined, successes: new Map() };
+  return async (command, signal) => {
+    if (hasUnsafeCheckedPowerShellCommand(command)) throw new UnsafeCheckedPowerShellError();
+    if (process.platform === 'win32' && needsNativePreflight(command)) {
+      await checkNativeArguments(command, signal, cache);
+      signal?.throwIfAborted();
+    }
+  };
+}
+
+export function createPwshGuardTool(original) {
+  const preflight = createPwshPreflight();
   return {
     ...original,
     description: `${original.description} Commands invoking Invoke-CheckedPowerShell(.ps1) with a double-quoted -CommandText containing an unescaped $ variable or subexpression are rejected before execution; use -ScriptPath instead. Direct gh calls with a separate --json argument are checked for native field-list and comment-option mistakes before execution.`,
     async execute(args, exec) {
-      if (hasUnsafeCheckedPowerShellCommand(args?.command)) throw new UnsafeCheckedPowerShellError();
-      if (process.platform === 'win32' && needsNativePreflight(args?.command)) {
-        await checkNativeArguments(args.command, exec.signal, cache);
-        exec.signal?.throwIfAborted();
-      }
+      await preflight(args?.command, exec.signal);
       return original.execute(args, exec);
     },
   };

@@ -11,6 +11,8 @@ const tools = createRequire(compaction.resolve('@deepseek-ai/dsh-tools'));
 const aliases = new Map();
 const toolPeers = ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-agent', '@deepseek-ai/dsh-system-prompt'];
 for (const name of ['@deepseek-ai/cordis', 'zod', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-session',
+  '@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session-data', '@deepseek-ai/dsh-session-data-persisted',
+  '@deepseek-ai/dsh-tool-registry-native',
   '@deepseek-ai/dsh-session-projection', ...toolPeers]) {
   const from = toolPeers.includes(name) ? tools : compaction;
   const installed = from(`${name}/package.json`);

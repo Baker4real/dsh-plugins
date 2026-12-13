@@ -7,11 +7,13 @@ import { pathToFileURL } from "node:url";
 // Only the model is local. No live profile, stored session or provider is used.
 export async function exercisePressure(Engine, sdk) {
   const { Context } = sdk("@deepseek-ai/cordis");
-  const { Session, SessionId, SessionStore } = sdk("@deepseek-ai/dsh-session");
+  const { SessionId } = sdk("@deepseek-ai/dsh-session");
+  const { SessionStore } = sdk("@deepseek-ai/dsh-session-store");
   const { compactCheckpointSource } = sdk("@deepseek-ai/dsh-compaction");
   const ctx = new Context();
   let calls = 0;
   try {
+    await ctx.plugin(sdk("@deepseek-ai/dsh-session-data-persisted").PersistedSessionDataService);
     await ctx.plugin(SessionStore);
     await ctx.plugin(sdk("@deepseek-ai/dsh-session-projection").default);
     await ctx.plugin(sdk("@deepseek-ai/dsh-token-meter").TokenMeter);
@@ -31,7 +33,12 @@ export async function exercisePressure(Engine, sdk) {
     await ctx.plugin(Engine, { thresholdTokens: 262144 });
     const config = { provider: "fixture", model: "local", maxTokens: 65536 };
     async function check(route, checkpointOnly) {
-      const session = new Session(SessionId(`pressure-${route}-${checkpointOnly}`));
+      const data = await ctx.sessionData.create(SessionId(`pressure-${route}-${checkpointOnly}`));
+      ctx.effect(() => () => data.close());
+      const session = ctx.sessions.prepare(data, { mode: "create" });
+      await data.flush();
+      ctx.effect(() => ctx.sessions.enter(session));
+      ctx.sessions.announce(session);
       const agent = { session, id: session.id, options: {} };
       session.append("turn/start", { turn: 1 });
       session.append("request/header", { header: { config } });

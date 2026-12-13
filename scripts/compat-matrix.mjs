@@ -5,7 +5,7 @@ import { join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
-export const target = '0.2.2-rc.5';
+export const target = '0.3.0-rc.1';
 
 // Only maintained Desktop bundles: no smoke fixtures or upstream workspace UI.
 export const bundles = [
@@ -13,11 +13,10 @@ export const bundles = [
   { dir: 'dsh-compaction-256k/context-meter', name: '@local/dsh-compaction-context-meter', client: true },
   { dir: 'dsh-compaction-256k/daily-update-guards', name: '@local/daily-update-guards' },
   { dir: 'dsh-compaction-256k/agent-reliability', name: '@local/dsh-agent-reliability' },
-  { dir: 'dsh-progress-guard', name: '@local/dsh-progress-guard', client: true },
+  { dir: 'dsh-progress-guard', name: '@local/dsh-progress-guard' },
   { dir: 'dsh-progress-guard/devtools', name: '@local/dsh-devtools', client: true, helpers: ['./inspect-core.js'] },
   { dir: 'dsh-progress-guard/goal-wait', name: '@local/dsh-goal-wait', client: true },
   { dir: 'dsh-skills-root-guard', name: '@local/dsh-skills-root-guard' },
-  { dir: 'dsh-failure-status-dot', name: '@local/dsh-failure-status-dot', client: true },
   { dir: 'dsh-genui-choices', name: '@local/dsh-genui-choices', client: true },
   { dir: 'dsh-gpt-image-playground-magpie', name: 'dsh-gpt-image-playground-magpie' },
 ];

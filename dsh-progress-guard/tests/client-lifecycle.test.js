@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
+test('the installed bundle leaves all assistant steps with the official renderer', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.dsh.client, undefined);
+  assert.equal(manifest.exports['./client'], undefined);
+  assert.equal(manifest.exports['.'], './index.js');
+});
+
 // Capture registration and element delegation, without mounting React or the DOM.
 async function harness(react = {}) {
   let declaration;

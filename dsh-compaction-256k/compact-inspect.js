@@ -11,9 +11,9 @@ function compactPage(base, key, rows, input, envelope, project) {
 }
 
 export function compactInspection(provider, method, data, input = {}, envelope) {
-  if (!SUPPORTED.has(`${provider}/${method}`)) throw new Error('cordis_inspect_compact only supports Service.listService and Slots.listSubTree; use cordis_inspect_query for this provider');
+  if (!SUPPORTED.has(`${provider}/${method}`)) throw new Error('cordis_inspect_compact only supports Service.listService and Slots.listSubTree; use cordis_inspect for this provider');
   if (provider === 'Service') {
-    if (!['catalog', 'service'].includes(data.mode)) throw new Error('Service.listService returned an unknown data mode; use cordis_inspect_query for the full result');
+    if (!['catalog', 'service'].includes(data.mode)) throw new Error('Service.listService returned an unknown data mode; use cordis_inspect for the full result');
     const rows = data.mode === 'catalog' ? (data.services ?? []) : [data.service];
     return compactPage({ mode: data.mode, compact: { omitted: ['descriptions', 'method signatures', 'access', 'referencedTypes'], detail: 'Inspect.method returns one exact method contract.' } }, 'services', rows, input, envelope, serviceRow);
   }
@@ -28,7 +28,8 @@ export const inject = ["tools", "cordisInspect"];
 export function apply(ctx) {
   ctx.tools.register(defineTool({
     name: "cordis_inspect_compact",
-    description: "Bounded read-only Service names or flat Slot navigation. Defaults to 6000 bytes and 20 rows; nextOffset explicitly continues. Provider and method come from cordis_inspect_list. Use Inspect.method for one exact Service contract and SourceNav.slot for verified package/source ownership.",
+    host: "independent",
+    description: "Bounded read-only Service names or flat Slot navigation. Defaults to 6000 bytes and 20 rows. Continue from nextOffset. Use cordis_inspect without query for the provider directory, or with query for full contracts.",
     parameters: {
       platform: {
         type: "string",
@@ -61,7 +62,7 @@ export function apply(ctx) {
     async execute(args, exec) {
       if (exec.agent === undefined) throw new Error("Cordis inspection requires an Agent-backed session");
       if (!SUPPORTED.has(`${args.provider}/${args.method}`)) {
-        throw new Error("cordis_inspect_compact only supports Service.listService and Slots.listSubTree; use cordis_inspect_query for this provider");
+        throw new Error("cordis_inspect_compact only supports Service.listService and Slots.listSubTree; use cordis_inspect for this provider");
       }
       page({}, 'nodes', [], args); // Validate the paging contract before dispatching a Client query.
       const data = await ctx.cordisInspect.query(

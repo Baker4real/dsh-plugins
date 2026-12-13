@@ -22,12 +22,13 @@ function run(args, dir = '.', executable = process.execPath, env = process.env) 
 
 function portable(checkpoint) {
   console.log(`[compat] SDK ${target}; Desktop/ASAR, native drivers, live UI and Goal driver NOT tested`);
-  run(['--test', 'scripts/compat-matrix.test.mjs']);
+  run(['--test', 'scripts/compat-matrix.test.mjs', 'scripts/compat-report.test.mjs']);
   run(['tests/choices.mjs', '--portable'], choices);
   checkpoint('before SDK tests');
   const sdk = ['--import', url('scripts/compat-sdk.mjs')];
   run([...sdk, '--test', '--test-concurrency=1',
     'scripts/compat-goal.test.mjs',
+    'scripts/compat-smoke.test.mjs',
     ...['question-guard', 'search'].map(test => `${reliability}/tests/${test}.test.js`),
     ...['boundaries', 'client-lifecycle', 'incident-replay', 'progress', 'stream'].map(test => `${progress}/tests/${test}.test.js`),
     ...['job-list', 'schedule-tools', 'pwsh-guard'].map(test => `${compaction}/daily-update-guards/tests/${test}.test.js`),
@@ -47,7 +48,10 @@ function desktop(checkpoint) {
   run(['tests/choices.mjs', '--desktop'], choices, exe, electron);
   run(['scripts/preset-sync.mjs', 'check', '--resources', resources], compaction, process.execPath, env);
   run([...loader, '--test', 'tests/compaction.test.js', 'tests/context-meter.test.js'], compaction, exe, electron);
+  run([...loader, '--test', 'tests/plugin-manager.integration.js'], compaction, exe, electron);
   run([...loader, '--test', 'tests/*.test.js'], reliability, exe, electron);
+  run([...loader, '--test', 'tests/apply-patch.integration.js'], 'dsh-skills-root-guard', exe, electron);
+  run([...loader, '--test', 'tests/job-list-native.integration.js', 'tests/ptc.integration.js'], `${compaction}/daily-update-guards`, exe, electron);
   for (const dir of [progress, `${progress}/devtools`, `${progress}/goal-wait`]) {
     checkpoint(`before ${dir}`);
     run(['scripts/check.mjs'], dir, process.execPath, env);
@@ -58,6 +62,6 @@ if (values['reliability-pins']) {
   assert.ok(!values.desktop, 'Run the installed SDK and Desktop checks separately.');
   const pins = dshPins(readManifest(reliability));
   assert.ok(pins['@deepseek-ai/dsh-llm'] && pins['@deepseek-ai/dsh-tool-fs-search'], 'Missing reliability SDK pins');
-  checkPins(reliability, pins);
+  checkPins(reliability, pins, target);
   console.log(`[compat] ${reliability} installed test SDKs: ${JSON.stringify(pins)}; Desktop target ${target} NOT tested here`);
 } else verifyWorkspace(root, values.desktop ? desktop : portable);

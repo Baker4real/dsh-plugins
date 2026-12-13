@@ -13,7 +13,7 @@ export const inject = ['sessionProjections', 'agents'];
 export async function apply(ctx) {
   const progress = await ctx.sessionProjections.register({
     key: 'progressGuard',
-    stateVersion: 2,
+    stateVersion: 3,
     stateSchema,
     init: () => initialState(),
     apply: foldProgress,

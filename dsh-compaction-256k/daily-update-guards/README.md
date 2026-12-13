@@ -1,22 +1,27 @@
 # Daily update guards
 
-独立 Host bundle，包装宿主已有的 `schedule_view`、`schedule_edit`、`pwsh` 和 `job_list`。`agent/created` 在预设挂载完成后触发，插件先在 Agent scope 捕获原 definition，再以同名 scoped registration 覆盖；包装只闭包调用捕获的原 definition，避免执行时递归 lookup。新建或恢复的 Agent 会应用这些包装；插件加载时也通过 `agents.list()` 包装当前已存活的 Agent，因此主会话无需等待重建。
+独立 Host bundle，适配 DSH `0.3.0-rc.1` 的 `schedule_view`、`schedule_edit`、`pwsh` 和 `job_list`。
+
+- **Native** 通过 `agent/created` 和 `agents.list()` 为新建、恢复和已存活的 Agent 包装其可见的工具。每个包装闭包调用注册前捕获的原定义，随 Agent 或插件卸载释放。
+- **PTC** 只有 `run_code` 可以直接调用。守卫通过官方 `tools/execute` 预检嵌套调用，通过 `tools/post-execute` 精简 `inspect(task)` 和 `inspect(jobs)` 默认展示，并保留其他插件已作出的拦截、内容和值替换。程序拿到的结构化值遵循官方输出契约，仍有 `task.prompt` 和完整的作业字段。复制对象、单独读取字段或显式输出原文仍可展示完整数据。
 
 ## Schedule 投影与 canonical prompt
 
-两个 Schedule 工具默认返回紧凑任务结果：移除完整 `prompt`，增加 `promptSha256`、`promptBytes` 和最长 80 个 Unicode 字符的单行 `preview`。其他字段及 Schedule 错误结果保持不变。显式 `full: true` 返回原工具的完整结果。
+两个 Schedule 工具默认展示紧凑任务结果，移除完整 `prompt`，增加 `promptSha256`、`promptBytes` 和最长 80 个 Unicode 字符的单行 `preview`。其他字段及 Schedule 错误结果保持不变。Native 默认返回紧凑值，显式 `full: true` 返回原工具的完整结果。
 
-目标任务 `schedule-2a8292b0-5876-4d7c-a20a-080f98e18eab` 的 compact 结果还包含 `canonicalPromptSha256` 和 `promptMatchesCanonical`；两边都按 Schedule 服务的 `prompt.trim()` 规范化后计算 SHA-256，避免文件尾换行造成假漂移。canonical 文件唯一允许为：
+查看现役启动任务时，守卫按返回的完整任务 ID 的 SHA-256 精确识别，标题和提示路径都不参与身份判断。紧凑结果额外包含规范文件哈希 `canonicalPromptSha256` 和两项独立判断。`promptReferencesCanonical` 检查提示中是否出现完整路径，按空白分隔。`promptMatchesCanonical` 比较提示与文件全文经 `trim()` 规范化后的 SHA-256。现役任务使用短启动指令，正常情况下前者为 `true`，后者为 `false`。核对只读取以下文件，不替换启动指令。
 
 ```text
 D:/agents/projects/统一环境/docs/automation/daily-update-prompt.md
 ```
 
-`schedule_edit` 可用 `promptFile` 从该文件读取新 prompt。此参数只接受上述精确 task id、精确路径和 `action: "update"`，不能与内联 `prompt` 同用；其他 id、路径形式或 delete 均在读取文件及调用原工具前拒绝。`full: true` 也可与合法 `promptFile` 同用，此时只关闭结果投影，不改变 prompt 来源。
+只有旧任务 `schedule-2a8292b0-5876-4d7c-a20a-080f98e18eab` 的 Native `schedule_edit` 保留 `promptFile` 扩展。它只接受该精确 ID、精确路径和 `action: "update"`，不能与内联 `prompt` 同用。现役任务或其他 ID、其他路径、delete 操作均在读取文件及调用原工具前拒绝。`full: true` 也可与合法 `promptFile` 同用，此时只关闭结果投影，不改变 prompt 来源。查看旧任务时不会去读取规范文件。
+
+PTC 的官方绑定不声明 `promptFile`，管线也不允许改写调用参数。传入它会在执行前明确拒绝，避免只更新同一请求中的其他字段。PTC 仍可按原契约传入 `prompt`。两种模式下，只有旧任务的紧凑更新会在写入前读取规范文件，读取失败即中止。
 
 ## 后台任务列表
 
-`job_list` 复用原工具的会话作用域，只在结果中保留 `id` 和 `status`，将 `running` 和 `stopping` 排在前面。使用 `job_output` 和任务 ID 读取详情。
+`job_list` 复用原工具的会话作用域。Native 的结果和 PTC 的默认展示只保留 `id` 和 `status`，将 `running` 和 `stopping` 排在前面。使用 `job_output` 和任务 ID 读取详情。
 
 ## PowerShell guard
 
@@ -46,4 +51,4 @@ $pnpm = 'C:/Users/WINDOWS/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/pnp
 & $node $pnpm --dir 'D:/agents/projects/dsh-plugins/dsh-compaction-256k/daily-update-guards' run check
 ```
 
-也可在已解析测试依赖后运行 `node --test tests/*.test.js`。根 package 的 `check` 也聚合此 bundle 的语法和行为测试；`plugin_manager` 安装或重新启用它前执行同一根检查。
+便携测试用 `node --import ../../scripts/compat-sdk.mjs --test tests/*.test.js`，从压缩包的开发依赖解析目标 SDK。仓库根 `node scripts/check-compat.mjs --desktop` 使用本机 Electron 运行 `tests/*.integration.js`，覆盖真实 Native 与 PTC 注册表、Agent 生命周期、Node 程序、官方 Schedule 工具和后台任务。调度存储、规范文件及命令执行使用隔离数据。压缩包的 `check` 也聚合此 bundle 的语法和行为测试。

@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hash } from 'node:crypto';
-import { Context } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { hostServices, withInclusions } from './host-services.js';
 import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { apply } from '../index.js';
 
-// Canonical renderer shape verified in installed dsh-skill 0.2.2-rc.1 via SourceNav.
+// Match the complete skill_content block emitted for a directory-backed skill.
 function renderSkill(_args, value) {
   return [{ type: 'text', text: `<skill_content name="${value.name}">\n<skill_resources>\nBase directory for this skill: ${value.resourceBase.path}\nResolve relative paths mentioned by this skill against the base directory before using them. Load referenced resources only as needed.\n</skill_resources>\n\n<skill_instructions>\n${value.content}\n</skill_instructions>\n</skill_content>` }];
 }
@@ -15,15 +14,20 @@ const skill = (name = 'tdd', content = 'Run the red test, then implement.\r\nKee
 const text = result => result.content.map(block => block.text ?? '').join('\n');
 
 async function fixture(t, { seed, inheritedEventCount, projectResults } = {}) {
-  const host = new Context();
-  await host.plugin(SessionStore);
+  const host = await hostServices(t);
   // Project after the append: intercepting tool/result itself would leave the surface empty.
   if (projectResults) host.sessions.registerMessageProjection({
     type: 'step/end',
     project(_event, { nodes, events, baseSeq }) { return projectResults(events[nodes.at(-1) - baseSeq]); },
   });
   const hooks = new Map(), effects = [], scoped = new Map();
-  const session = host.sessions.create('skill-session', { seed, inheritedEventCount, ...(inheritedEventCount > 0 ? { meta: { isSeeded: true, parentSession: 'fixture-parent' } } : {}) });
+  const meta = inheritedEventCount > 0 ? { isSeeded: true, parentSession: 'fixture-parent' } : {};
+  const data = await host.sessionData.create('skill-session', meta, { seed, inheritedEventCount });
+  t.after(() => data.close());
+  const session = host.sessions.prepare(data, { mode: 'create' });
+  await data.flush();
+  host.sessions.enter(session);
+  host.sessions.announce(session);
   const agent = { id: session.id, session };
   let value = skill(), body = async () => value, downstream = async () => ({ kind: 'accept' });
   let callNumber = 0;
@@ -34,8 +38,8 @@ async function fixture(t, { seed, inheritedEventCount, projectResults } = {}) {
     execute: (...args) => body(...args), isConcurrencySafe: () => true,
   };
   const tools = {
-    get: name => scoped.get(name) ?? (name === 'skill' ? nativeSkill : undefined),
-    executable: name => tools.get(name), checkGuards: () => undefined, guard: () => () => {},
+    ...withInclusions(name => scoped.get(name) ?? (name === 'skill' ? nativeSkill : undefined)),
+    checkGuards: () => undefined, guard: () => () => {},
     register: tool => { assert.ok(!scoped.has(tool.name)); scoped.set(tool.name, tool); return () => scoped.delete(tool.name); },
   };
   const effect = callback => { const dispose = callback(); effects.push(dispose); return dispose; };
@@ -43,7 +47,7 @@ async function fixture(t, { seed, inheritedEventCount, projectResults } = {}) {
   const ctx = {
     tools, effect, on: (name, callback) => { hooks.set(name, callback); },
     agents: { list: () => [agent], get: id => id === agent.id ? agent : undefined },
-    sessionProjections: { register: async definition => ({ stateOf: target => target.snapshotEvents().reduce(definition.apply, definition.init(target.header, target.inheritedEventCount)) }) },
+    sessionData: host.sessionData,
     cordisInspect: { register: () => () => {} },
     waterfall: async (_target, name, ...args) => {
       const next = args.pop();
@@ -53,19 +57,19 @@ async function fixture(t, { seed, inheritedEventCount, projectResults } = {}) {
     events: { dispatch: () => [] }, logger: { warn: message => assert.fail(message) },
   };
   await apply(ctx);
-  const pipeline = new ToolExecutionPipeline(ctx);
+  const pipeline = new ToolExecutionPipeline(ctx, tools);
   function startStep() {
     session.append('turn/start', { turn: ++callNumber });
     session.append('step/start', { turn: callNumber, step: 1 });
   }
   async function batch(names = ['skill'], { signal = new AbortController().signal, args } = {}) {
     startStep();
-    const outcome = await executeToolBatch({ calls: names.map((name, index) => ({ type: 'tool-call', id: `call-${callNumber}-${index}`, name, arguments: JSON.stringify(args ?? { name: value.name }) })), signal, agent, log: { turn: callNumber, step: 1 }, maxParallelToolCalls: 2 }, pipeline, () => 2);
+    const outcome = await executeToolBatch({ calls: names.map((name, index) => ({ type: 'tool-call', id: `call-${callNumber}-${index}`, name, arguments: JSON.stringify(args ?? { name: value.name }) })), signal, agent, log: { turn: callNumber, step: 1 }, maxParallelToolCalls: 2 }, pipeline);
     session.append('step/end', { turn: callNumber, step: 1 });
     session.append('turn/end', { turn: callNumber, reason: { kind: 'completed' } });
     return outcome.results.map(item => item.result);
   }
-  t.after(async () => { effects.reverse().forEach(dispose => dispose?.()); await host.fiber.dispose(); });
+  t.after(() => effects.reverse().forEach(dispose => dispose?.()));
   return { host, ctx, agent, session, nativeSkill, tools, hooks, batch, call: async (name = 'skill', options) => (await batch([name], options))[0], setValue: next => { value = next; }, setBody: next => { body = next; }, setDecision: next => { downstream = next; }, inject: (content, source = { kind: 'user' }) => session.append('user/message', createUserMessage({ content, source }), { surfaceOp: 'append' }) };
 }
 
@@ -211,12 +215,15 @@ test('independent sessions stay isolated; resume and fork reconstruct receipts f
   assert.deepEqual((await independent.call()).content, renderSkill({}, skill()));
   const resumed = await fixture(t, { seed: original.session.snapshotEvents() });
   assert.match(text(await resumed.call()), /already loaded/);
-  const fork = original.host.sessions.fork(original.session);
-  const child = await fixture(t, { seed: fork.snapshotEvents(), inheritedEventCount: fork.inheritedEventCount });
+  const source = original.session.readonlyView();
+  const fork = await source.fork('child', { at: source.seq - 1 });
+  t.after(() => fork.close());
+  const child = await fixture(t, { seed: await fork.readEvents(), inheritedEventCount: fork.inheritedEventCount });
   assert.match(text(await child.call()), /already loaded/);
   const beforeResult = original.session.snapshotEvents().find(event => event.type === 'tool/call').seq;
-  const earlyFork = original.host.sessions.fork(original.session, beforeResult);
-  const earlyChild = await fixture(t, { seed: earlyFork.snapshotEvents(), inheritedEventCount: earlyFork.inheritedEventCount });
+  const earlyFork = await source.fork('early-child', { at: beforeResult });
+  t.after(() => earlyFork.close());
+  const earlyChild = await fixture(t, { seed: await earlyFork.readEvents(), inheritedEventCount: earlyFork.inheritedEventCount });
   assert.deepEqual((await earlyChild.call()).content, renderSkill({}, skill()));
 });
 

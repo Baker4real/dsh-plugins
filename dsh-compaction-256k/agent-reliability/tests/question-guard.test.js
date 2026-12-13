@@ -1,17 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Context } from '@deepseek-ai/cordis';
-import ToolsService from '@deepseek-ai/dsh-tools';
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
+import { hostServices } from './host-services.js';
 import { guardAskUserQuestion } from '../question-guard.js';
 
-async function fixture() {
-  const ctx = new Context();
-  await ctx.plugin(SystemPrompt, {});
-  await ctx.plugin(ToolsService, {});
+async function fixture(t) {
+  const ctx = await hostServices(t);
   ctx.effect(() => ctx.tools.guard(guardAskUserQuestion));
-  // DSH 0.2.2-rc.2 normalizes a guard denial to { reason, ...info }; rc.1 returned the guard's string.
-  const denial = (exec) => { const value = ctx.tools.checkGuards(exec); return typeof value === 'string' ? value : value?.reason; };
+  const denial = exec => ctx.tools.checkGuards(exec)?.reason;
   return { ctx, denial, close: () => ctx.fiber.dispose() };
 }
 
@@ -22,8 +17,8 @@ const valid = {
   }],
 };
 
-test('the incident shape is rejected by the real tool guard before dispatch', async () => {
-  const f = await fixture();
+test('the incident shape is rejected by the real tool guard before dispatch', async t => {
+  const f = await fixture(t);
   try {
     const malformed = {
       questions: [{
@@ -38,8 +33,8 @@ test('the incident shape is rejected by the real tool guard before dispatch', as
   } finally { await f.close(); }
 });
 
-test('diagnostics explain invalid fields and include a safe minimal freeform example', async () => {
-  const f = await fixture();
+test('diagnostics explain invalid fields and include a safe minimal freeform example', async t => {
+  const f = await fixture(t);
   try {
     const reason = f.denial({ name: 'ask_user_question', arguments: {
       questions: [{
@@ -57,8 +52,8 @@ test('diagnostics explain invalid fields and include a safe minimal freeform exa
   } finally { await f.close(); }
 });
 
-test('blank identity, blank question and duplicate ids are rejected without echoing content', async () => {
-  const f = await fixture();
+test('blank identity, blank question and duplicate ids are rejected without echoing content', async t => {
+  const f = await fixture(t);
   try {
     const cases = [
       { questions: [{ id: '', question: 'valid' }] },

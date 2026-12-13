@@ -25,6 +25,27 @@ export async function projectFingerprint(root) {
   return hash.digest('hex');
 }
 
+export const PROGRESS_PACKAGE = '@local/dsh-progress-guard';
+const CHAT = '@deepseek-ai/dsh-client-ui-chat';
+
+/** The progress filter runs on the Host. Chat owns the visible Client registrations. */
+export async function checkProgressRuntime(ctx, { agent, signal }) {
+  const host = (await ctx.pluginManager.listPlugins()).find(row => row.moduleName === PROGRESS_PACKAGE && row.enabled && row.fiberPhase === 'active');
+  if (!host) return { status: 'failed', code: 'HOST_NOT_ACTIVE' };
+  if (!ctx.cordisInspect.list().some(row => row.platform === 'client' && row.id === 'Runtime')) return { status: 'failed', code: 'CLIENT_NOT_CONNECTED' };
+  const status = input => ctx.cordisInspect.query('client', 'Runtime', 'status', input, agent, signal);
+  const actual = await status({ packageName: CHAT });
+  if (actual.failures.length || actual.slotErrors.length || actual.moduleSystem !== 'available' || actual.syncing !== false) return { status: 'failed', code: 'CLIENT_MODULE_FAILURE' };
+  if (!actual.registrations.some(row => row.active)) return { status: 'failed', code: 'CLIENT_NOT_ACTIVE' };
+  // A package filter would omit the current Session's RenderBoundary errors.
+  const rendered = await status({ sessionId: agent.id });
+  if (rendered.renderErrors.length) return { status: 'failed', code: 'CLIENT_RENDER_FAILURE', count: rendered.renderErrors.length };
+  const advertised = ctx.clientModules.graph().entries.find(row => row.id === CHAT);
+  const loaded = actual.entries.find(row => row.id === CHAT);
+  if (!advertised?.rev || loaded?.rev !== advertised.rev) return { status: 'failed', code: 'CLIENT_GENERATION_MISMATCH' };
+  return { status: 'passed', hostEntry: host.entryId, registrant: CHAT, revision: loaded.rev };
+}
+
 /** Delivery admission through the public check CLI and actual connected Client. */
 export class ProjectValidationGate {
   constructor({ fingerprint, run, client }) {
@@ -54,7 +75,7 @@ export class ProjectValidationGate {
       signal.throwIfAborted();
       if (await this.fingerprint() !== fingerprint) { summary.failure = 'SOURCE_CHANGED'; return summary; }
       stage = 'client';
-      const client = reason === 'install' ? { status: 'deferred', reason: 'Client mount is verified at turn stopping, after installation.' } : await this.client({ agent, signal });
+      const client = reason === 'install' ? { status: 'deferred', reason: 'Host activation and chat rendering are verified at turn stopping, after installation.' } : await this.client({ agent, signal });
       signal.throwIfAborted();
       summary.client = client;
       if (client.status !== 'passed' && client.status !== 'deferred') { summary.failure = client.code ?? 'CLIENT_CHECK_FAILED'; return summary; }

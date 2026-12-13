@@ -1,9 +1,11 @@
 # Skills Root Guard
 
-`@local/dsh-skills-root-guard` 在 Host 的 `tools/pre-execute` 事件中拦截两类误用：指向现役 skills 根的 `write`/`edit`，以及指向 `app.asar` 内部的原生 `grep`/`glob`。前者提示受管安装入口，后者提示 Host `SourceNav` 与 `Source.searchFile`。
+`@local/dsh-skills-root-guard` 适配 DSH `0.3.0-rc.1`。Host 的 `tools/pre-execute` 在工具执行前检查 `write`、`edit` 和 `apply_patch` 是否涉及现役 skills 根。拒绝时会提示受管安装入口。指向 `app.asar` 内部的原生 `grep`、`glob` 也会被拦截。
 
-- 相对路径按会话工作目录解析；已有文件通过 `realpath` 解析 junction，新文件解析其父目录。
-- 只覆盖 DSH 的 `write`/`edit`/`grep`/`glob` 工具，不扫描 shell 命令；Claude Code 的对应 `Write`/`Edit` 拦截由统一环境的受管 hook 负责。
+- 原生调用和 PTC 的工具子调用都走 Host 管线。补丁使用宿主 `@deepseek-ai/dsh-fs-patch` 的 `parsePatch`，检查新增、修改、删除及移动两端。任一路径命中就拒绝整批。语法错误由官方文件工具报告。
+- 文件工具按当前会话工作目录解析相对路径。独立调用沿用文件提供方的默认目录。检查同时覆盖显示路径与实际路径，包括 junction 下尚未创建的多级目录。
+- ASAR 里的已知文件可用 `read` 分段读取。仅在对应 Host Provider 已注册时提示 `SourceNav` 或 `Source.searchFile`。没有 `SourceNav` 时，按 `dsh-doc` 的方法用 `DSH_NODE_EXECUTABLE` 和 `ELECTRON_RUN_AS_NODE=1` 列目录或有界检索。
+- 守卫不扫描 shell 命令。Claude Code 的 `Write`/`Edit` 由统一环境的受管 hook 负责。
 - 插件没有 Client UI、Config schema 或外部网络依赖。
 
 ## 路径配置
@@ -19,6 +21,6 @@ Host 插件的 `apply(ctx, config)` 接受两个可选字段，分别设置当�
 
 用 Harness 的 `plugin_manager` 安装本目录。安装结果必须是 `application: applied`，并确认 desktop profile 的 bundles 含 `@local/dsh-skills-root-guard`。
 
-源码检查：`npm run check` 运行语法检查及 Node 内置测试；`npm test` 仅运行行为测试，覆盖 ASAR 绝对/相对路径、普通目录放行、默认和自定义根、入口回退及下游决定保留。测试不写入真实 skills 目录。
+`npm run check` 运行语法检查及 Node 内置测试。`npm test` 仅运行便携行为测试，覆盖 ASAR 绝对和相对路径、普通目录放行、默认和自定义根、入口回退及下游决定保留。
 
-行为验收：对 skills 根下现有文件发起 `write`，应返回指向 `install-skill-guarded.ps1` 的拒绝理由；对 `resources/app.asar/dsh` 发起 `grep`，应返回 `SourceNav` 指引；对普通证据目录的写入和普通源码目录的搜索不受影响。
+从仓库根运行 `node scripts/check-compat.mjs --desktop`，通过 Electron 和仓库加载器执行 `tests/apply-patch.integration.js`。夹具在临时目录运行真实文件工具，验证整批拒绝、普通目录放行、目录链接和卸载恢复，不写入现役 skills 目录。

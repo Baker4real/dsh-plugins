@@ -42,6 +42,15 @@ test('final answers, interruptions, structured replies and new user inputs retai
   assert.equal(s.duplicates.m8, undefined);
 });
 
+test('a terminal wait_goal reply is never classified as repeated intermediate progress on replay', () => {
+  const previous = foldProgress(state(), reply(A, 'm1'));
+  const closing = reply(A, 'm2', { tool: false, extra: [{ type: 'tool-call', id: 'terminal', name: 'wait_goal' }] });
+  const replayed = foldProgress(previous, closing);
+  assert.equal(replayed.repeated, false);
+  assert.equal(replayed.duplicates.m2, undefined);
+  assert.equal(replayed.lastText, '');
+});
+
 test('committed reminders remain one per Turn after replay and duplicate history survives a new Turn', () => {
   const events = [
     { type: 'turn/start', data: { turn: 1 } }, reply(A, 'm1'), reply(A, 'm2'),

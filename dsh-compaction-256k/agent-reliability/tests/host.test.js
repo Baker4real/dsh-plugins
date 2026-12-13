@@ -5,6 +5,7 @@ import { markAgentLoopRequest, BlockAssembler } from '@deepseek-ai/dsh-llm';
 import { apply } from '../index.js';
 import { initialSources, foldSources } from '../citations.js';
 import manifest from '../package.json' with { type: 'json' };
+import { withInclusions } from './host-services.js';
 
 function fixture() {
   const hooks = new Map(), scoped = new Map(), effects = [], injections = [], batches = [];
@@ -12,14 +13,14 @@ function fixture() {
   const basic = name => ({ name, description: name, parameters: { type: 'object', properties: {} }, output: { schema: { type: 'object' }, render: (_, value) => [{ type: 'text', text: value.content ?? 'page' }] }, execute: async () => ({ content: '## Core\ntext' }) });
   const originals = new Map(['web_fetch', 'web_search', 'skill', 'mcp__magpie__call_tool'].map(name => [name, basic(name)]));
   const tools = {
-    get: name => scoped.get(name) ?? originals.get(name),
+    ...withInclusions(name => scoped.get(name) ?? originals.get(name)),
     register: tool => { assert.ok(!scoped.has(tool.name)); scoped.set(tool.name, tool); return () => scoped.delete(tool.name); },
     guard: () => () => {},
     execute: async input => { batches.push(input); return { results: [{ callId: input.calls[0].id, result: { isError: false, value: {}, content: [{ type: 'text', text: 'Title: Example\nURL: https://example.org\nHighlights: observed' }] } }], additionalContexts: [], concluded: false }; },
   };
   const effect = callback => { const cleanup = callback(); const dispose = () => cleanup?.(); effects.push(dispose); return dispose; };
   const agent = { id: 'fixture-agent', session: { id: 'fixture-agent' }, ctx: { tools, effect }, steer: message => { injections.push(message); state = foldSources(state, { type: 'user/message', data: message }); } };
-  const ctx = { tools, effect, on: (name, callback) => { hooks.set(name, callback); effects.push(() => hooks.delete(name)); }, agents: { list: () => [agent], get: id => id === agent.id ? agent : undefined }, sessionProjections: { register: async definition => { definition.stateSchema.parse(state); return { stateOf: () => state }; } }, cordisInspect: { register: value => { provider = value; return () => { provider = undefined; }; } } };
+  const ctx = { tools, effect, on: (name, callback) => { hooks.set(name, callback); effects.push(() => hooks.delete(name)); }, agents: { list: () => [agent], get: id => id === agent.id ? agent : undefined }, sessionData: { register: async definition => { definition.stateSchema.parse(state); return { stateOf: () => state }; } }, cordisInspect: { register: value => { provider = value; return () => { provider = undefined; }; } } };
   return { ctx, agent, hooks, tools, originals, injections, batches, dispose: () => effects.reverse().forEach(dispose => dispose()), status: (input = { sessionId: agent.id }) => provider.query('status', input) };
 }
 async function* response(text, kind = 'stop') { yield { type: 'block-start', index: 0, blockType: 'text' }; yield { type: 'text-delta', index: 0, text }; yield { type: 'block-end', index: 0, block: { type: 'text', text } }; yield { type: 'finish', reason: { kind } }; }
@@ -57,9 +58,9 @@ test('existing and new agents share ordered registration, not mutable Inspect sn
   f.ctx.agents.get = id => agents.get(id);
   f.originals.set('glob', { name: 'glob' });
   const order = [];
-  const { on, sessionProjections, cordisInspect } = f.ctx;
-  const projection = sessionProjections.register, inspect = cordisInspect.register;
-  sessionProjections.register = async definition => {
+  const { on, sessionData, cordisInspect } = f.ctx;
+  const projection = sessionData.register, inspect = cordisInspect.register;
+  sessionData.register = async definition => {
     assert.equal(definition.stateVersion, 1);
     const handle = await projection(definition);
     order.push(definition.key);
@@ -69,10 +70,13 @@ test('existing and new agents share ordered registration, not mutable Inspect sn
   f.ctx.on = (name, callback) => { order.push(name); on(name, callback); };
   const register = f.tools.register;
   f.tools.register = tool => { order.push(tool.name); return register(tool); };
+  const include = f.tools.include;
+  f.tools.include = registry => { order.push(...registry.getAll().map(tool => tool.name)); return include(registry); };
   cordisInspect.register = provider => { order.push(provider.manifest.id); return inspect(provider); };
   await apply(f.ctx);
   const names = ['web_fetch', 'web_search', 'skill_reload', 'genui_reference'];
   assert.deepEqual(order, ['agentReliabilitySources', 'guard', 'agent/created', ...names,
+    'web/providers-changed', 'credentials/reference-updated', 'credentials/record-updated', 'session/event', 'tools/change',
     'tools/execute', 'tools/post-execute', 'llm/stream', 'AgentReliability']);
   const status = await f.status();
   assert.equal(status.version, manifest.version);

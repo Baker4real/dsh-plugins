@@ -3,16 +3,9 @@ import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 import { mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
-import ProjectionRegistry from '@deepseek-ai/dsh-session-projection';
-import AgentRegistry from '@deepseek-ai/dsh-agent';
-import AgentLoop from '@deepseek-ai/dsh-agent-loop';
-import GoalService from '@deepseek-ai/dsh-goal';
-import ToolsService from '@deepseek-ai/dsh-tools';
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
-import LlmRuntime, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm';
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
-import * as RoundDriver from '@deepseek-ai/dsh-goal-round-driver';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm';
+import { mountWaitLoop } from './host.js';
 import * as WaitPlugin from '../index.js';
 import { tick } from './fixture.js';
 
@@ -31,17 +24,7 @@ test('real tool pipeline binds a prestarted producer nonce and its atomic succes
   let producerStarted = false;
   let requests = 0;
   try {
-    await ctx.plugin(SessionStore);
-    await ctx.plugin(ProjectionRegistry);
-    await ctx.plugin(AgentRegistry);
-    await ctx.plugin(SystemPrompt, {});
-    await ctx.plugin(LlmRuntime);
-    await ctx.plugin(ToolsService, {});
-    await ctx.plugin(NativeExecutor);
-    await ctx.plugin(GoalService);
-    await ctx.plugin(RoundDriver);
-    await ctx.plugin(WaitPlugin, { receiptRoots: [root], receiptPollMs: 250 });
-    await ctx.plugin(AgentLoop, {});
+    await mountWaitLoop(ctx, WaitPlugin, { receiptRoots: [root], receiptPollMs: 250 });
     ctx.on('session/event', (_session, event) => {
       if (event.type === 'tool/result' && event.data.message.toolCallId === 'prebound-wait-call' && !event.data.message.isError) successfulTool.resolve();
     });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 
-export const inject = ["agentLoop", "agentPresets", "sessionProjections", "tools"];
+export const inject = ["agents", "agentPresets", "sessionProjections", "tools"];
 
 const ENGINE_PACKAGE = "@local/dsh-compaction-256k";
 
@@ -21,7 +21,7 @@ function declaredThresholdTokens(ctx, sessionId) {
 }
 
 async function verifyCompactInspect(ctx, agent) {
-  const fullTool = ctx.tools.get("cordis_inspect_query", agent);
+  const fullTool = ctx.tools.get("cordis_inspect", agent);
   const compactTool = ctx.tools.get("cordis_inspect_compact", agent);
   if (fullTool === undefined || compactTool === undefined) {
     return { status: "fail", error: "full or compact Inspect tool is unavailable" };
@@ -32,7 +32,7 @@ async function verifyCompactInspect(ctx, agent) {
     { platform: "host", provider: "Service", method: "listService", input: {} },
     { platform: "client", provider: "Slots", method: "listSubTree", input: {} },
   ]) {
-    const full = await fullTool.execute(query, exec);
+    const full = await fullTool.execute({ query }, exec);
     const compact = await compactTool.execute(query, exec);
     const fullChars = JSON.stringify(full).length;
     const compactChars = JSON.stringify(compact).length;
@@ -57,7 +57,7 @@ export async function apply(ctx) {
   const sessionId = randomUUID();
   const resultPath = "D:/agents/run-evidence/dsh-compaction-256k/smoke-result.json";
   let result;
-  const handle = await ctx.agentLoop.createAgent(ctx, {
+  const handle = await ctx.agents.create({
     sessionId,
     meta: { cwd: "D:/agents/projects/misc", agentPreset: "cordis" },
     setup: async (agentCtx) => {
@@ -68,10 +68,13 @@ export async function apply(ctx) {
     const engine = ctx.agentPresets.serviceFor(handle.agent, "compaction");
     const engineClass = engine?.constructor.name ?? null;
     const preset = ctx.agentPresets.composedPreset(handle.agent.ctx) ?? null;
-    const tool = ctx.tools.schemas(handle.agent).find((item) => item.name === "plugin_manager");
+    const tool = ctx.tools.get("plugin_list_compact", handle.agent);
+    const officialManager = ctx.tools.get("plugin_manager", handle.agent);
     const parameters = tool?.parameters?.properties ?? tool?.parameters ?? {};
-    const pluginManagerFiltered = Object.hasOwn(parameters, "name") && Object.hasOwn(parameters, "summary");
-    const compactionSettings = ctx.sessionProjections.snapshot(handle.agent.session).values.compactionSettings ?? null;
+    const pluginManagerFiltered = !!officialManager && Object.hasOwn(parameters, "name") && Object.hasOwn(parameters, "summary");
+    const projection = ctx.sessionProjections.getProjections(handle.agent.session, ["compactionSettings"]);
+    if (projection.meta.compactionSettings?.error) throw new Error("compactionSettings stopped");
+    const compactionSettings = projection.values.compactionSettings ?? null;
     const compactInspect = await verifyCompactInspect(ctx, handle.agent);
     const declaredThreshold = declaredThresholdTokens(ctx, sessionId);
     const currentEngine = engine?.thresholdFor?.(sessionId) === declaredThreshold;

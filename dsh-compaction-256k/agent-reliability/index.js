@@ -3,13 +3,14 @@ import { createReadingTools } from './reading-tools.js';
 import { registerSources } from './stream-guards.js';
 import { registerToolGuards } from './tool-guards.js';
 
-export const inject = ['tools', 'agents', 'sessionProjections', 'cordisInspect', 'subprocess', 'workingDirectory'];
+export const inject = ['tools', 'agents', 'sessionData', 'cordisInspect', 'subprocess', 'workingDirectory'];
 
 export async function apply(ctx) {
   const sources = await registerSources(ctx);
   const reading = createReadingTools(ctx);
   const guards = registerToolGuards(ctx);
   const scopes = registerAgentScopes(ctx, reading.install, guards.install);
+  reading.registerHooks();
   guards.registerHooks();
   sources.registerStream();
 
@@ -23,7 +24,7 @@ export async function apply(ctx) {
       if (method !== 'status') throw new Error('Unknown AgentReliability method');
       const agent = input.sessionId ? ctx.agents.get(input.sessionId) : undefined;
       return {
-        version: '1.0.8', citationStreamGuard: true, questionSchemaGuard: true,
+        version: '1.1.1', citationStreamGuard: true, questionSchemaGuard: true,
         globExplicitGit: true, genuiValidationGuard: false, truncatedSseRetryGuard: true,
         ...scopes(input.sessionId),
         toolGuards: guards.status(agent),

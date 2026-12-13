@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Compaction remaining meter",
-    "description": "Click the remaining meter to set a session limit or follow the global threshold in Configurable threshold compaction."
+    "description": "Show the remaining budget before automatic compaction. Click to set a session limit or follow the global threshold. Requires Configurable threshold compaction."
   }
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SessionId } from '@deepseek-ai/dsh-session';
+import { createSession } from './host.js';
 import { fixture, tick, waitArgs } from './fixture.js';
 import * as WaitPlugin from '../index.js';
 
@@ -48,9 +49,9 @@ test('a child agent human-looking message cannot enter a human wait', async () =
   let detach;
   try {
     // Delegated sessions carry origin "subagent" (the subagent service sets it on rc.1 and rc.2).
-    const session = f.ctx.sessions.create(SessionId('goal-wait-child'), { meta: { parentSession: f.session.id, origin: 'subagent', delegationDepth: 1 } });
+    const session = await createSession(f.ctx, SessionId('goal-wait-child'), { parentSession: f.session.id, origin: 'subagent', delegationDepth: 1 });
     const child = { ...f.agent, id: session.id, session, status: 'running' };
-    detach = f.ctx.agents.enter(child, f.agent);
+    detach = f.ctx.agents.enter(child);
     await f.ctx.agents.announce(child, 'startup');
     session.append('turn/start', { turn: 1 });
     session.append('user/message', f.human(), { surfaceOp: 'append' });

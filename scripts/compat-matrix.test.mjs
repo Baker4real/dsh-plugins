@@ -32,7 +32,13 @@ test('the matrix covers every owned bundle manifest, including untracked package
     { cwd: root, encoding: 'utf8', windowsHide: true });
   const owned = files.split('\0').filter(file => posix.basename(file) === 'package.json').map(posix.dirname)
     .filter(dir => !excluded.has(dir) && readManifest(dir).dsh?.bundle);
-  assert.deepEqual(bundles.map(row => row.dir).sort(), owned.sort());
+  const legacy = 'dsh-failure-status-dot';
+  assert.deepEqual([...bundles.map(row => row.dir), legacy].sort(), owned.sort());
+  // The desktop sidebar now owns completionFailed. A re-admitted CSS overlay
+  // would make the two implementations compete again.
+  const oldIndicator = readManifest(legacy);
+  assert.equal(oldIndicator.name, '@local/dsh-failure-status-dot');
+  assert.ok(boot.evaluatePluginCompatibility(oldIndicator, {}, target));
 });
 
 test('distinct desktop bundles load their declared patches under the target SDK', () => {
@@ -50,7 +56,7 @@ test('both Inspect bundles must ship their own projection helper, even when link
     const row = bundles.find(entry => entry.dir === dir);
     const manifest = readManifest(dir);
     const files = manifest.files.flatMap(pattern => pattern === '*.js'
-      ? ['index-v6.js', 'index.js', 'client.js'] : [pattern]).filter(pattern => pattern !== 'inspect-core.js');
+      ? [manifest.exports['.'].slice(2), 'index.js', 'client.js'] : [pattern]).filter(pattern => pattern !== 'inspect-core.js');
     assert.throws(() => checkBundle(row, { ...manifest, files }, boot), /inspect-core\.js missing from files/);
   }
 });
@@ -77,7 +83,7 @@ test('actual SDK packages must match the pins, not just the target printed by th
 test('the hook routes deleted files and both sides of a move without probing the working tree', () => {
   const commands = paths => preCommitPlan(paths).map(step => step.args.join(' '));
   assert.ok(commands(['dsh-genui-choices/client.js']).includes('scripts/check-compat.mjs'));
-  for (const file of ['patches/genui-submit-0.18.0.diff', 'patches/genui-submit/verify.cjs']) {
+  for (const file of ['patches/genui-submit-0.18.0.diff', 'patches/genui-submit-0.18.0-dsh-0.3.diff', 'patches/genui-submit/verify.cjs']) {
     assert.ok(commands([file]).includes('scripts/check-compat.mjs'), file);
   }
   assert.ok(commands(['new-unlisted-bundle/package.json']).includes('scripts/check-compat.mjs'));
@@ -85,7 +91,9 @@ test('the hook routes deleted files and both sides of a move without probing the
   const moved = commands(['dsh-compaction-256k/agent-reliability/旧 文件.js', 'dsh-compaction-256k/scripts/preset-sync.mjs']);
   assert.ok(moved.includes('scripts/check-compat.mjs --reliability-pins'));
   assert.ok(moved.includes('scripts/preset-sync.mjs check'));
+  assert.ok(commands(['dsh-compaction-256k/daily-update-guards/index.js']).includes('--import ../scripts/compat-sdk.mjs --test daily-update-guards/tests/*.test.js'));
   assert.ok(commands(['scripts/pre-commit.mjs']).includes('--test scripts/workbench-release.test.mjs'));
+  assert.ok(commands(['scripts/workbench-fixture.mjs']).includes('--test scripts/workbench-release.test.mjs'));
   assert.ok(commands(['.github/workflows/check.yml']).includes('scripts/check-compat.mjs'));
   assert.deepEqual(commands([]), []);
 });

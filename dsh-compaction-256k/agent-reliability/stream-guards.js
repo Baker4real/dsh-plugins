@@ -9,7 +9,7 @@ const stateSchema = z.object({
 });
 
 export async function registerSources(ctx) {
-  const registry = await ctx.sessionProjections.register({
+  const registry = await ctx.sessionData.register({
     key: 'agentReliabilitySources', stateVersion: 1, stateSchema, init: initialSources, apply: foldSources,
   });
   // Cover the interval before steer is logged, without retaining disposed agents

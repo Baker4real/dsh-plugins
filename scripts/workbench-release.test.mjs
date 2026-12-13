@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempDisposableSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { selectRelease, verifyAssets, stage, verify } from "./workbench-release.mjs";
+import { runInNewContext } from "node:vm";
+import { selectRelease, verifyAssets, stage, verify, desktopFixture } from "./workbench-release.mjs";
 
 const cli = fileURLToPath(new URL("./workbench-release.mjs", import.meta.url));
 const repo = "https://github.com/CookSleep/gpt_image_playground";
@@ -92,7 +94,7 @@ test("require a real module entry importing the matching workbench UI", async ()
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const read = file => JSON.parse(readFileSync(file, "utf8"));
 
-function releaseFixture(t) {
+function releaseFixture(t, adapterVersion = "0.2.13") {
   const root = fixture(t);
   const source = join(root, "checkout"), raw = join(root, "package"), out = join(root, "release");
   mkdirSync(join(source, "dist/assets"), { recursive: true });
@@ -114,7 +116,7 @@ function releaseFixture(t) {
   git(["tag", "--no-sign", "v0.9.11", commit]);
 
   const pkg = {
-    name: "dsh-gpt-image-playground", version: "0.2.13", type: "module", main: "lib/index.js",
+    name: "dsh-gpt-image-playground", version: adapterVersion, type: "module", main: "lib/index.js",
     repository: { type: "git", url: "git+https://github.com/southcul/dsh-gpt-image-playground.git" },
     exports: { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
     dsh: { bundle: { patch: "./cordis.patch.yml" }, client: { platform: "web" },
@@ -133,8 +135,9 @@ function releaseFixture(t) {
   const fingerprint = map => digest(JSON.stringify(Object.keys(map).sort().map(key => [key, digest(map[key])])));
   const review = { raw: fingerprint(values), output: fingerprint({ ...values, "lib/client.js": clean }), commits: { "0.9.11": commit } };
   const pack = (adapter = raw, revision = commit) => stage(root, adapter, source, revision, out, review);
-  const check = () => verify(out, undefined, review);
-  return { raw, out, source, commit, pkg, pack, check, values, git };
+  const check = origin => verify(out, origin, review);
+  const generate = (target = join(root, "probe"), dsh = "1.2.3-rc.4") => desktopFixture(out, dsh, target, review);
+  return { raw, out, source, commit, pkg, pack, check, values, git, generate };
 }
 
 test("stage and verify use the same checkout and exact adapter and web file sets", async t => {
@@ -208,4 +211,127 @@ test("a known release commit remains bound even after rewriting local records", 
   }
   save(file, { ...record, commit: forged });
   await assert.rejects(f.check(), /commit/);
+});
+
+const route = "/plugins/dsh-gpt-image-playground";
+async function workbench(t) {
+  const f = releaseFixture(t, "1.2.34");
+  const assets = webAssets();
+  assets.set("extra.css", Buffer.from("body {}"));
+  writeFileSync(join(f.source, "dist/extra.css"), assets.get("extra.css"));
+  await f.pack();
+  const settings = { pluginVersion: f.pkg.version, appRoute: route + "/app", proxyRoute: route + "/proxy", other: "private-marker" };
+  const paths = [], overrides = new Map();
+  const server = createServer((req, res) => {
+    paths.push(req.url);
+    if (overrides.has(req.url)) return overrides.get(req.url)(res);
+    if (req.url === route + "/settings") return res.end(JSON.stringify(settings));
+    const body = assets.get(req.url.slice((route + "/app/").length));
+    if (!body) res.writeHead(404);
+    res.end(body);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const generated = await f.generate();
+  const manifest = read(join(generated.target, "package.json"));
+  let client, provider;
+  const window = { __ModuleLoader__: { load(mod) { client = mod; } } };
+  runInNewContext(readFileSync(join(generated.target, manifest.exports["./client"]), "utf8"), {
+    window, crypto, URL, AbortSignal, fetch(path, options) {
+      const url = new URL(path, origin);
+      assert.equal(url.origin, origin);
+      assert.equal(options.mode, "same-origin");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.headers, undefined);
+      return fetch(url, options);
+    },
+  });
+  client.factory().apply({ effect: start => start(), cordisInspect: { register(item) { provider = item; } } });
+  const query = async (input = {}, method = "verify") => JSON.parse(JSON.stringify(
+    await provider.query(method, input, { signal: new AbortController().signal })));
+  return { f, generated, manifest, client, provider, query, origin, paths, settings, assets, overrides };
+}
+
+test("desktop fixture checks the staged adapter and every served asset in the Client", async t => {
+  const { generated, manifest, client, provider, query, paths, assets } = await workbench(t);
+  assert.equal(generated.live, false);
+  assert.equal(generated.files, 5);
+  assert.equal(manifest.name, "@local/dsh-workbench-verification");
+  assert.equal(manifest.engines.dsh, "1.2.3-rc.4");
+  assert.equal(client.id, manifest.name);
+  assert.equal(provider.manifest.id, "WorkbenchAssets");
+  assert.deepEqual(paths, []);
+  assert.deepEqual(await query(), { ok: true, route: true, total: 5, verified: 5, mismatches: 0, httpErrors: 0 });
+  assert.equal(paths.shift(), route + "/settings");
+  assert.deepEqual(paths.sort(), [...assets.keys()].map(key => route + "/app/" + key).sort());
+});
+
+test("desktop fixture requires an exact DSH version, a verified release and a new separate directory", async t => {
+  const f = releaseFixture(t);
+  await f.pack();
+  const root = dirname(f.out), target = join(root, "new");
+  for (const version of ["", "latest", "^1.2.3", "1.2.3-rc.04", "1.2.3 || 2.0.0"]) {
+    await assert.rejects(f.generate(target, version), /DSH version/);
+    assert.equal(existsSync(target), false);
+  }
+  await assert.rejects(f.generate(join(f.out, "probe")), /separate/);
+  await assert.rejects(f.generate(root), /EEXIST|exists/);
+  const link = join(root, "link");
+  symlinkSync(f.out, link, "junction");
+  await assert.rejects(f.generate(join(link, "probe")), /link/);
+  assert.equal(existsSync(join(f.out, "probe")), false);
+  writeFileSync(join(f.out, "vendor-app/sw.js"), "stale");
+  await assert.rejects(f.generate(target), /hash/);
+  assert.equal(existsSync(target), false);
+});
+
+test("HTTP 401 fails both checks even when the body matches exactly", async t => {
+  const { f, origin, query, settings, assets, overrides, paths } = await workbench(t);
+  assert.equal((await f.check(origin)).live, true);
+  for (const [path, body] of [["/settings", JSON.stringify(settings)], ["/app/extra.css", assets.get("extra.css")]]) {
+    overrides.set(route + path, res => res.writeHead(401).end(body));
+    await assert.rejects(f.check(origin), /HTTP 401/);
+    paths.length = 0;
+    const result = await query();
+    assert.equal(result.ok, false);
+    assert.equal(result.httpErrors, 1);
+    assert.equal(result.verified, path === "/settings" ? 0 : 4);
+    if (path === "/settings") assert.deepEqual(paths, [route + path]);
+    overrides.clear();
+  }
+});
+
+test("only an empty verify query can reach the fixed workbench routes", async t => {
+  const { query, settings, paths, assets } = await workbench(t);
+  for (const input of [null, [], "url", { url: "/other" }, { assets: {} }]) {
+    await assert.rejects(query(input), /invalid workbench query/);
+  }
+  await assert.rejects(query({}, "other"), /invalid workbench query/);
+  assert.deepEqual(paths, []);
+  for (const key of ["pluginVersion", "appRoute", "proxyRoute"]) {
+    const original = settings[key];
+    settings[key] = "private-marker";
+    assert.deepEqual(await query(), { ok: false, route: false, total: 5, verified: 0, mismatches: 0, httpErrors: 0 });
+    assert.deepEqual(paths.splice(0), [route + "/settings"]);
+    settings[key] = original;
+  }
+  assets.set("extra.css", Buffer.from("stale"));
+  assert.deepEqual(await query(), { ok: false, route: true, total: 5, verified: 4, mismatches: 1, httpErrors: 0 });
+});
+
+test("malformed settings and redirects fail without disclosing content or following a new path", async t => {
+  const { f, origin, query, overrides, paths } = await workbench(t);
+  overrides.set(route + "/settings", res => res.end("private-marker, not JSON"));
+  await assert.rejects(f.check(origin), /^Error: invalid DSH settings response$/);
+  assert.deepEqual(await query(), { ok: false, route: false, total: 5, verified: 0, mismatches: 0, httpErrors: 0 });
+  overrides.clear();
+  for (const path of ["/settings", "/app/extra.css"]) {
+    overrides.set(route + path, res => res.writeHead(302, { Location: "/other" }).end());
+    const result = await query();
+    assert.equal(result.ok, false);
+    assert.equal(result.httpErrors, 1);
+    assert.equal(paths.includes("/other"), false);
+    overrides.clear();
+  }
 });

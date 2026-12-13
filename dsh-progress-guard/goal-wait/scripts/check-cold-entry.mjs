@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -8,7 +9,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const script = fileURLToPath(import.meta.url);
 if (!process.versions.electron) {
-  const child = spawnSync('D:/Users/WINDOWS/AppData/Local/Programs/DeepSeek Harness/DeepSeek Harness.exe', [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 30000, windowsHide: true });
+  const exe = process.env.DSH_DESKTOP_EXE || process.env.DSH_NODE_EXECUTABLE;
+  assert.ok(exe, 'Set DSH_DESKTOP_EXE to the installed Desktop executable');
+  const child = spawnSync(exe, [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 30000, windowsHide: true });
   process.stdout.write(child.stdout || '');
   if (child.status !== 0) process.stderr.write(String(child.error || child.stderr));
   process.exitCode = child.status === 0 ? 0 : 1;
@@ -19,10 +22,11 @@ if (!process.versions.electron) {
   mkdirSync(root, { recursive: true });
   const result = { status: 'running', version: manifest.version, sourceEntry: manifest.exports['.'], noRegisterHooks: true, scope: 'Native ESM public export and exact cold-entry source closure; Host SDK bare-import aliases still require actual activation.', resolved: {} };
   try {
-    assert.equal(manifest.version, '1.1.1');
+    assert.equal(manifest.version, '1.2.0');
     assert.equal(manifest.exports['.'], './index-v2.js');
-    const profile = createRequire('C:/Users/WINDOWS/.dsh/profiles/desktop/package.json');
-    const host = createRequire('D:/Users/WINDOWS/AppData/Local/Programs/DeepSeek Harness/resources/app.asar/dsh/package.json');
+    const profileDir = process.env.DSH_PROFILE_DIR || resolve(process.env.DSH_HOME || resolve(homedir(), '.dsh'), 'profiles', 'desktop');
+    const profile = createRequire(resolve(profileDir, 'package.json'));
+    const host = createRequire(resolve(process.env.DSH_GOAL_WAIT_DSH_ROOT || resolve(dirname(process.execPath), 'resources/app.asar/dsh'), 'package.json'));
     function target(exported) {
       if (typeof exported === 'string') return exported;
       for (const condition of ['import', 'node', 'default']) if (exported?.[condition]) { const found = target(exported[condition]); if (found) return found; }

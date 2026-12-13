@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "GenUI choice replies",
-    "description": "Chat bubbles show your selected options, with one line per group for combined submissions. Saved messages and model input stay unchanged. Disable to see the original text."
+    "description": "Chat bubbles show your selected options, with one line per group for combined submissions. Saved messages and model input stay unchanged. Disable to see the original text. Supports DSH 0.2.2-rc.5 and 0.3.0-rc.1."
   }
 }

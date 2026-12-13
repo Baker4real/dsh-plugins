@@ -1,8 +1,9 @@
 import { assertSupportedJsonSchema } from "@deepseek-ai/dsh-tools";
-import { DAILY_UPDATE_SCHEDULE_ID } from "../schedule-tools.js";
+import { createHash } from "node:crypto";
 
 export const CANONICAL_PROMPT = "Update the daily briefing.\nKeep the source list short.\n";
-export const TARGET_ID = DAILY_UPDATE_SCHEDULE_ID;
+export const TARGET_ID = "schedule-synthetic-daily-launcher";
+export const launcherIdSha256 = createHash("sha256").update(TARGET_ID).digest("hex");
 
 export function task(prompt = CANONICAL_PROMPT, id = TARGET_ID) {
   // The real Schedule service persists prompt.trim().

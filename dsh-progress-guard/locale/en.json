@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Progress guard",
-    "description": "Stream leading reasoning and tool calls immediately, fold repeated progress, and issue one reminder while preserving the original update."
+    "description": "Suppress repeated progress in the stream while preserving the original update and tool calls. DSH handles chat display and folding."
   }
 }

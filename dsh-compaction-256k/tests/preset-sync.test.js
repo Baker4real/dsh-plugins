@@ -14,9 +14,9 @@ const [, standard] = loadOverlayPatches("dsh", patch);
 const compaction = standard.config.plugins.find((row) => row.id === "compaction");
 const threshold = compaction.config.find((row) => row.id === "compaction-basic").config.thresholdTokens;
 
-test("recover the four pinned official presets offline and regenerate the shipped YAML exactly", () => {
+test("recover the five pinned official presets offline and regenerate the shipped YAML exactly", () => {
   const sources = recoverUpstream(overlay, threshold);
-  assert.deepEqual(Object.keys(sources), ["standard", "ptc", "minimal", "cordis"]);
+  assert.deepEqual(Object.keys(sources), ["standard", "chat", "ptc", "minimal", "cordis"]);
   for (const [id, source] of Object.entries(sources)) {
     assert.ok(source.includes(`- insert:\n    - id: preset-${id}\n`));
     assert.ok(!source.includes("@local/"));
@@ -24,12 +24,13 @@ test("recover the four pinned official presets offline and regenerate the shippe
   assert.equal(generateOverlay(sources, threshold), overlay);
 });
 
-test("reject upstream drift even in untouched rows and intentionally omitted settings", () => {
+test("reject upstream drift even in untouched tools, settings and chat", () => {
   const sources = recoverUpstream(overlay, threshold);
   for (const [id, original, change] of [
     ["minimal", "readImage: true", "readImage: false"],
     ["standard", "interrupt: false", "interrupt: true"],
-    ["ptc", "order: 2", "order: 2\n        unexpected: true"],
+    ["chat", "order: 2", "order: 9"],
+    ["ptc", "order: 3", "order: 3\n        unexpected: true"],
     ["cordis", "!!js process.platform", "!!js unknown() || process.platform"],
   ]) {
     const changed = { ...sources, [id]: sources[id].replace(original, change) };
@@ -85,10 +86,21 @@ test("CLI checks offline and emits only the full overlay from an unpacked offici
   const rows = composeEntries([...layers, loadOverlayPatches("dsh", output)], assert.fail);
   const [{ insert }, ...expected] = loadOverlayPatches("dsh", patch);
   assert.deepEqual(rows, [...expected, ...insert]);
+  // Compare the composed result to the shipped templates, not our own transform.
+  for (const row of composeEntries(layers, assert.fail)) {
+    const local = structuredClone(rows.find(candidate => candidate.id === row.id));
+    const group = local.config.plugins.find(plugin => plugin.id === "compaction");
+    const engine = group.config.find(plugin => plugin.id === "compaction-basic");
+    assert.equal(engine.name, "@local/dsh-compaction-256k");
+    engine.name = "@deepseek-ai/dsh-compaction-basic";
+    delete engine.config;
+    local.config.plugins = local.config.plugins.filter(plugin => !plugin.name.startsWith("@local/"));
+    assert.deepEqual(local, row);
+  }
   const cordis = rows.find((row) => row.id === "preset-cordis").config.plugins;
   assert.deepEqual(cordis.find((row) => row.id === "tool-plugin-manager").disabled, { __jsExpr: "!ctx.get('profileContext')" });
 
-  writeFileSync(join(dir.path, "presets", "cordis.patch.yml"), sources.cordis.replace("order: 4", "order: 5"));
+  writeFileSync(join(dir.path, "presets", "cordis.patch.yml"), sources.cordis.replace("order: 5", "order: 6"));
   const rejected = cli("generate", ...args);
   assert.equal(rejected.status, 1);
   assert.match(rejected.stderr, /upstream drift: cordis/);

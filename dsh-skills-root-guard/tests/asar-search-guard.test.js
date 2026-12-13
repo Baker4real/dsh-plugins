@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply } from '../index.js';
 
-function preExecuteHandler(cwd = 'D:/agents/projects/misc', config) {
+function preExecuteHandler(cwd = 'D:/agents/projects/misc', config, providers) {
   let handler;
   const ctx = {
     workingDirectory: { get: () => cwd },
+    get: name => name === 'cordisInspect' && providers ? { list: () => providers } : undefined,
     on(event, callback) {
       assert.equal(event, 'tools/pre-execute');
       handler = callback;
@@ -15,8 +16,22 @@ function preExecuteHandler(cwd = 'D:/agents/projects/misc', config) {
   return handler;
 }
 
+test('denies ASAR searches and suggests only available Host providers plus the official read route', async () => {
+  const providers = [{ platform: 'client', id: 'SourceNav' }];
+  const handler = preExecuteHandler(undefined, undefined, providers);
+  const search = () => handler({ name: 'glob', arguments: { path: 'D:/tmp/app.asar/dsh' } }, async () => ({ kind: 'allow' }));
+  const fallback = await search();
+  assert.equal(fallback.kind, 'deny');
+  assert.match(fallback.reason, /read/);
+  assert.match(fallback.reason, /DSH_NODE_EXECUTABLE/);
+  assert.doesNotMatch(fallback.reason, /SourceNav|Source\.searchFile/);
+  providers.push({ platform: 'host', id: 'SourceNav' });
+  assert.match((await search()).reason, /SourceNav/);
+  assert.doesNotMatch((await search()).reason, /Source\.searchFile/);
+});
+
 test('denies native grep below app.asar and names the supported source readers', async () => {
-  const handler = preExecuteHandler();
+  const handler = preExecuteHandler(undefined, undefined, [{ platform: 'host', id: 'SourceNav' }, { platform: 'host', id: 'Source' }]);
   const decision = await handler({
     name: 'grep',
     arguments: {

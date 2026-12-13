@@ -6,14 +6,17 @@ import { spawn } from 'node:child_process';
 import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline';
 import { applyGlobTool, RAW_OUTPUT_MAX_BYTES, SEARCH_GRACE_MS, SEARCH_META_MAX_BYTES, SEARCH_STDERR_MAX_BYTES, SEARCH_TIMEOUT_MS } from '@deepseek-ai/dsh-tool-fs-search';
 import { apply } from '../index.js';
+import { hostServices, withInclusions } from './host-services.js';
 
 const text = result => result.content.map(block => block.text ?? '').join('\n');
 
 async function fixture(t, { maxResults = 100 } = {}) {
+  const host = await hostServices(t);
   const root = await mkdtemp(join(process.cwd(), '.tool-behavior-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
   const hooks = new Map(), definitions = new Map(), effects = [], spawns = [];
   const tools = {
-    get: name => definitions.get(name), executable: name => definitions.get(name),
+    ...withInclusions(name => definitions.get(name)),
     register: definition => { definitions.set(definition.name, definition); return () => definitions.delete(definition.name); },
     guard: () => () => {}, checkGuards: () => undefined,
   };
@@ -25,7 +28,7 @@ async function fixture(t, { maxResults = 100 } = {}) {
     tools, effect, get: name => name === 'spillStore' ? { saveText: async input => { spills.push(input); return { locator: 'fixture/glob-results.txt', retrievalHint: 'Read the complete saved result.' }; } } : undefined,
     on: (name, callback) => { const listeners = hooks.get(name) ?? []; listeners.push(callback); hooks.set(name, listeners); },
     agents: { list: () => [agent], get: () => agent },
-    sessionProjections: { register: async () => ({ stateOf: () => ({ sources: {} }) }) },
+    sessionData: host.sessionData, inject: host.inject.bind(host),
     cordisInspect: { register: () => () => {} },
     systemPrompt: { section: () => {}, getSectionOrder: () => 1 },
     workingDirectory: { ensure: async () => root },
@@ -60,13 +63,13 @@ async function fixture(t, { maxResults = 100 } = {}) {
   };
   tools.register(nativeValidation);
   await apply(ctx);
-  const pipeline = new ToolExecutionPipeline(ctx);
+  const pipeline = new ToolExecutionPipeline(ctx, tools);
   let id = 0;
   async function call(name, args, signal = new AbortController().signal) {
-    const outcome = await executeToolBatch({ calls: [{ type: 'tool-call', id: `tools-${++id}`, name, arguments: JSON.stringify(args) }], signal, agent }, pipeline, () => 1);
+    const outcome = await executeToolBatch({ calls: [{ type: 'tool-call', id: `tools-${++id}`, name, arguments: JSON.stringify(args) }], signal, agent }, pipeline);
     return outcome.results[0].result;
   }
-  t.after(async () => { effects.reverse().forEach(dispose => dispose?.()); await rm(root, { recursive: true, force: true }); });
+  t.after(() => effects.reverse().forEach(dispose => dispose?.()));
   return { root, ctx, tools, agent, nativeGlob, nativeValidation, call, hooks, spills, spawns };
 }
 
@@ -199,6 +202,34 @@ test('a later replacement definition retains its own validator result without na
   assert.equal(text(await f.call('validate_dsh_ui', { spec: {} })), raw);
 });
 
+test('an exec-host glob never probes the local directory, even after an empty remote result', async t => {
+  const f = await fixture(t);
+  const exec = Object.freeze({ name: 'glob', definition: f.nativeGlob, arguments: { pattern: '.git/config' },
+    agent: f.agent, host: { id: 'ssh:remote', cwd: '/project' }, signal: new AbortController().signal });
+  const result = { isError: false, value: { root: '.', paths: [] }, content: [] };
+  f.ctx.workingDirectory.ensure = () => assert.fail('accessed local working directory');
+  assert.equal(await f.hooks.get('tools/execute')[0](exec, async () => result), result);
+  assert.equal(f.spawns.length, 0);
+});
+
+test('a failed explicit Git follow-up reports the search diagnostic and marks partial results', async t => {
+  const f = await fixture(t);
+  const exec = { name: 'glob', definition: f.nativeGlob, arguments: { pattern: '.git/config' },
+    agent: f.agent, signal: new AbortController().signal };
+  const run = () => f.hooks.get('tools/execute')[0](exec, async () => ({ value: { root: '.', paths: [] }, content: [] }));
+  let stdout = '';
+  f.ctx.subprocess.spawn = () => ({
+    done: Promise.resolve({ exitCode: 2, signal: null }),
+    collected: { stdout: { readFrom: () => ({ text: stdout, lossy: false }) },
+      stderr: { readFrom: () => ({ text: 'fixture: unreadable', lossy: false }) } },
+  });
+  await assert.rejects(run(), { code: 'SEARCH_FAILED', message: /fixture: unreadable/ });
+  stdout = '.git/config\n';
+  const partial = await run();
+  assert.equal(partial.value.incomplete, 'fixture: unreadable');
+  assert.match(text(partial), /Incomplete result/);
+});
+
 test('the explicit Git scan awaits cancellation and restores its caller signal on failure', async t => {
   const f = await fixture(t);
   f.nativeGlob.timeoutMs = 10;
@@ -208,7 +239,7 @@ test('the explicit Git scan awaits cancellation and restores its caller signal o
     collected: { stdout: { readFrom: () => ({ text: '', lossy: false }) }, stderr: { readFrom: () => ({ text: '', lossy: false }) } },
   });
   const callerSignal = new AbortController().signal;
-  const exec = { name: 'glob', arguments: { pattern: '.git/config' }, agent: f.agent, signal: callerSignal };
+  const exec = Object.freeze({ name: 'glob', definition: f.nativeGlob, arguments: { pattern: '.git/config' }, agent: f.agent, signal: callerSignal });
   const hook = f.hooks.get('tools/execute')[0];
   await assert.rejects(hook(exec, async () => ({ isError: false, value: { root: '.', paths: [] }, content: [] })), /aborted/i);
   assert.equal(settled, true);

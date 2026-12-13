@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Explicitly reviewed read-only plans only; a new prerelease needs its own contract check.
-const HMR_VERSIONS = new Set(['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5']);
+const HMR_VERSIONS = new Set(['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.3.0-rc.1']);
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const packagePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
 const reasonSet = new Set(['unmanaged-plugin', 'host-module', 'module-comparison']);
@@ -38,11 +38,11 @@ function targets(value, result = []) {
  * Public contracts: pluginManager.listPlugins()/listBundles(), as inspected on
  * 2026-11-10. PluginInfo.patchId identifies a writable patch, NOT HMR ownership.
  *
- * Narrow internal adapter: @deepseek-ai/dsh-hmr@0.2.2-rc.1/lib/index.js,
- * loadedUrls:809-813, hasEsmCache:797-800, planReplacement:1219-1261.
+ * Narrow internal adapter: @deepseek-ai/dsh-hmr@0.3.0-rc.1/lib/index.js,
+ * loadedUrls:810-813, hasEsmCache:798-800, planReplacement:1220-1272.
  * The latter explicitly plans "without changing anything". It traverses static
  * importers and requires an affected Loader entry's own fiber to own each
- * running fiber (1238-1246). We never call stopPlanned or reconcileProfile.
+ * running fiber (1247-1256). We never call stopPlanned or reconcileProfile.
  * This adapter is version/capability gated; other runtimes remain unknown.
  */
 export class DeploymentPreflight {
@@ -171,7 +171,7 @@ export class DeploymentPreflight {
       requirements: { host: restart ? 'restart-required' : management.status === 'managed' ? 'live-reload-candidate' : 'unknown', reason: management.reason, refresh: 'unknown', application: 'not-attempted' },
       page: { status: 'not-verified', required: 'Verify the current document and loaded revision after the actual application result.' },
       actions: [restart ? 'Arrange an authorized Host restart before changing the installation; inspect the actual application result afterwards.' : management.status === 'managed' ? 'Use the supported plugin manager for an authorized change and read application/nextStep; this plan is not a success guarantee.' : 'Resolve unknown runtime ownership before relying on a live reload.', ...(comparison === false ? ['Resolve the installed/source file mismatch before deployment.'] : comparison === null ? ['Resolve missing entry-file evidence before deployment.'] : []), 'Verify the actual Client document separately; file equality does not prove loaded code.'],
-      evidence: ['pluginManager.listPlugins: patchId is patch addressability, not HMR ownership.', `@deepseek-ai/dsh-hmr@${[...HMR_VERSIONS].join('|')}/lib/index.js:809-813,1219-1261; version-gated read-only plan.`, 'Filesystem realpath/lstat and SHA-256; no registry, installation, refresh, or restart operations.'],
+      evidence: ['pluginManager.listPlugins: patchId is patch addressability, not HMR ownership.', `@deepseek-ai/dsh-hmr: hasEsmCache, loadedUrls and planReplacement reviewed for ${[...HMR_VERSIONS].join(', ')}.`, 'Filesystem realpath/lstat and SHA-256; no registry, installation, refresh, or restart operations.'],
       limitations: ['A non-atomic read-only snapshot; rerun after runtime or source changes.', 'Only loaded modules and selected entry files are covered; package relocation, activation errors and actual apply outcomes remain unverified.'],
     };
     const output = summary ? {

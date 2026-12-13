@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import SessionData from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import ProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import AgentRegistry from '@deepseek-ai/dsh-agent';
 import { BlockAssembler, createAssistantMessage, createUserMessage, markAgentLoopRequest } from '@deepseek-ai/dsh-llm';
@@ -11,13 +13,18 @@ const PROGRESS = '官方把这张上下文卡片直接写在输入框组件里�
 
 async function fixture() {
   const ctx = new Context();
+  await ctx.plugin(SessionData);
   await ctx.plugin(SessionStore);
   await ctx.plugin(ProjectionRegistry);
   await ctx.plugin(AgentRegistry);
-  const session = new Session(SessionId('progress-fixture'));
+  const data = await ctx.sessionData.create(SessionId('progress-fixture'));
+  const session = ctx.sessions.prepare(data, { mode: 'create' });
+  await data.flush();
+  const leave = ctx.sessions.enter(session);
+  ctx.sessions.announce(session);
   const agent = { id: session.id, session };
   await apply(ctx);
-  const detach = ctx.agents.enter(agent, undefined);
+  const detach = ctx.agents.enter(agent);
   session.append('turn/start', { turn: 1 });
   session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: '继续排查并修复界面。' }] }), { surfaceOp: 'append' });
   function reply(text, step, tool = true) {
@@ -47,7 +54,7 @@ async function fixture() {
     for await (const chunk of result) assembler.push(chunk);
     return assembler.blocks();
   }
-  return { ctx, session, agent, reply, prepare, stream, close: async () => { detach(); await ctx.fiber.dispose(); } };
+  return { ctx, session, agent, reply, prepare, stream, close: async () => { detach(); leave(); await data.close(); await ctx.fiber.dispose(); } };
 }
 
 test('the screenshot repetition is folded and adds one durable corrective reminder without changing tools', async () => {
@@ -56,7 +63,7 @@ test('the screenshot repetition is folded and adds one durable corrective remind
     const first = f.reply(PROGRESS, 43);
     const second = f.reply(PROGRESS, 44);
     const third = f.reply(PROGRESS, 46);
-    const view = f.ctx.sessionProjections.snapshot(f.session, ['progressGuard']).values.progressGuard;
+    const view = f.ctx.sessionProjections.getProjections(f.session, ['progressGuard']).values.progressGuard;
     assert.ok(view, 'the progress guard must publish duplicate decisions');
     assert.equal(view.duplicates[second.id].originalId, first.id);
     assert.equal(view.duplicates[third.id].originalId, first.id);

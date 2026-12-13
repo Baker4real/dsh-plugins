@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Plugin list filters",
-    "description": "Adds exact-name filtering and row-free bundle summaries to plugin_manager."
+    "description": "Use plugin_list_compact to filter plugins by name or summarize bundles. The built-in manager handles changes after preflight for selected local packages."
   }
 }

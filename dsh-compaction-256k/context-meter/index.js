@@ -33,8 +33,7 @@ function flattenRows(rows, found = []) {
 }
 
 function engineConfig(ctx, preset = "standard") {
-  const record = ctx.agentPresets.definitions.get(preset)
-    ?? ctx.agentPresets.definitions.get("standard");
+  const record = ctx.agentPresets.definitions.get(preset);
   if (record === undefined) return undefined;
   const row = flattenRows(record.config.plugins)
     .find((item) => item.name === ENGINE_PACKAGE);
@@ -44,13 +43,17 @@ function engineConfig(ctx, preset = "standard") {
 export function createCompactionSettingsProjection(ctx) {
   return {
     key: "compactionSettings",
-    // v2 omitted session identity. Replay once; thresholds remain live settings.
-    stateVersion: 3,
+    // v3 used only the creation-time preset. Replay to include later selections.
+    stateVersion: 4,
     stateSchema,
     init(header) {
       return { sessionId: header.id, preset: header.agentPreset ?? "standard" };
     },
     apply(state, event) {
+      if (event.type === "agent-preset/selected") {
+        const preset = event.data.agentPreset;
+        return preset === state.preset ? state : { ...state, preset };
+      }
       if (event.type === "request/context") {
         const { provider, model, contextWindow } = event.data;
         if (provider !== state.provider || model !== state.model || state.contextWindow === contextWindow) return state;

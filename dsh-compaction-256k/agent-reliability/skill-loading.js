@@ -57,7 +57,9 @@ export function projectLoadedSkill(exec, result, decision, nativeSkill) {
     } else if (message?.role !== 'tool' || message.isError || message.source?.callId !== event.data.message.source.callId) continue;
     for (const block of message.content ?? []) {
       if (block.type === 'text' && block.text === canonical) {
-        return { ...decision, content: [{ type: 'text', text: `Skill "${raw.name}" is already loaded in the current effective context (body SHA-256: ${expected.fingerprint}). Reuse those complete instructions. To read the full body again, call skill_reload({"name":${JSON.stringify(raw.name)}}).` }] };
+        const reload = exec.parent ? 'The full body remains in the returned value’s content field.'
+          : `To read the full body again, call skill_reload({"name":${JSON.stringify(raw.name)}}).`;
+        return { ...decision, content: [{ type: 'text', text: `Skill "${raw.name}" is already loaded in the current effective context (body SHA-256: ${expected.fingerprint}). Reuse those complete instructions. ${reload}` }] };
       }
     }
   }

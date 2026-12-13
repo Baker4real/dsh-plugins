@@ -1,0 +1,46 @@
+diff --git a/upstream/src/plugin/dsh-go-native.ts b/bundle/src/plugin/dsh-go-native.ts
+--- a/upstream/src/plugin/dsh-go-native.ts
++++ b/bundle/src/plugin/dsh-go-native.ts
+@@ -99,7 +99,7 @@ export function installDshGoNative(ctx: Context, fenceEnabled = true): void {
+         appendPluginRecord(session: Session,type: typeof RECORD,data: StateRecord): unknown
+         pluginRecordOf(event: SessionEvent): {type:string;data:unknown} | undefined
+       }
+-      try {api = await import('@deepseek-ai/dsh-session') as unknown as typeof api}
++      try {api = await import('@deepseek-ai/dsh-session-store') as unknown as typeof api}
+       catch {return unavailable()}
+       const {appendPluginRecord,pluginRecordOf} = api
+       if (typeof appendPluginRecord !== 'function' || typeof pluginRecordOf !== 'function') {
+diff --git a/upstream/src/client/blocks/map.tsx b/bundle/src/client/blocks/map.tsx
+--- a/upstream/src/client/blocks/map.tsx
++++ b/bundle/src/client/blocks/map.tsx
+@@ -18,7 +18,7 @@ export function MapNode({ node: raw, answers }: { node: GenuiMap; answers?: AnswersState | undefined }) {
+   const selected = node.locations.some(location => location.id === candidate) ? candidate : ''
+   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+   const canvas = useRef<HTMLDivElement>(null)
+-  const controller = useRef<MapController>()
++  const controller = useRef<MapController | undefined>(undefined)
+   const uid = useId()
+   const latest = useRef({ node, selected, answers, t })
+   latest.current = { node, selected, answers, t }
+diff --git a/upstream/src/client/blocks/charts.tsx b/bundle/src/client/blocks/charts.tsx
+--- a/upstream/src/client/blocks/charts.tsx
++++ b/bundle/src/client/blocks/charts.tsx
+@@ -555,6 +555,6 @@
+ /** Measured plot width. Charts draw in CSS pixels: 1 SVG unit = 1px, so axis
+  *  text keeps its designed size at every container width. */
+-function useMeasuredWidth(): [RefObject<HTMLDivElement>, number] {
++function useMeasuredWidth(): [RefObject<HTMLDivElement | null>, number] {
+   const ref = useRef<HTMLDivElement>(null)
+   const [width, setWidth] = useState(560)
+   useLayoutEffect(() => {
+diff --git a/upstream/src/client/blocks/render-node.tsx b/bundle/src/client/blocks/render-node.tsx
+--- a/upstream/src/client/blocks/render-node.tsx
++++ b/bundle/src/client/blocks/render-node.tsx
+@@ -249,6 +249,6 @@ export function renderNode(
+   if (answers === undefined || evaluateWhen(node.enableWhen, answers)) return rendered
+   return (
+-    <div key={key} className={css.nodeGate} data-genui-gated="" aria-disabled="true" {...{ inert: '' }}>
++    <div key={key} className={css.nodeGate} data-genui-gated="" aria-disabled="true" inert>
+       {rendered}
+       <span className={css.nodeGateReason}>{renderInline(node.disabledReason ?? t('block.gateReason'), false)}</span>
+     </div>

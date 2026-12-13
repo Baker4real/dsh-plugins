@@ -19,6 +19,8 @@ intent: 记录本次修复的可观察验收事实、验证边界和回滚方法
 
 ## 真实 Host
 
+2026-12-13 在 0.3.0-rc.1 上使用 `smoke/verify.js` 新建测试 Agent，五步本地合成请求通过。相同进度只保留首次文字，工具按 1、2、3、4 各执行一次，最终回答完整。官方 Chat 已挂载，旧 Client 包装未挂载。复测时通过管理器安装 `smoke/`，核对 `D:/agents/run-evidence/dsh-progress-guard/live-smoke.json` 的生成时间与 `status`，随后移除临时包。
+
 2026-11-09 临时安装测试插件，在当时的 Host 中创建真实 Agent，挂载 cordis 预设，使用唯一命名的合成 LLM adapter。它主动连续返回相同进度，用于证明即使模型继续复读，工具仍完整执行且投影正确标记。没有访问外部模型网关。
 
 结果：五个真实 Agent 模型步骤；工具参数序列为 1、2、3、4，均只执行一次；第二次相同输出后，下一请求已经含纠偏提醒；整个 Turn 只有一条提醒；投影有三条重复记录；原始回复和最后答案均保留。
@@ -63,7 +65,7 @@ Client 包装器通过 `conversation.chat.node` 的 `assistant-step` 键挂载�
 
 最终隔离运行使用正式 profile 的完整插件集合，观察到页面加载完成、`loading: false`、模块加载器 `live`、微任务待处理数为零、renderer 异常为空；进程关闭且 CDP 端口释放。早期实现的两次身份读取失败留下的隔离进程树已按所有权精确停止。没有删除临时诊断目录，仍按敏感数据处理。收尾时另修复启动身份失败路径的清理结果回填，避免异常报告掩盖残留进程。
 
-开发工具的四项回归和真实运行时 Provider schema 检查通过。以上工具与测试落地不等同于再次检查用户正式客户端的当前 DOM；正式界面是否仍正常需独立回读。当前 Host `Runtime.checks` 的重启语义见 [环境工具](environment-tools.md)，旧交付记录不能替代新进程验收。
+开发工具的四项回归和真实运行时 Provider schema 检查通过。正式界面需独立回读。当前 Host `LocalRuntime.checks` 的重启语义见[环境工具](environment-tools.md)，新进程须重新验收。
 
 ## Desktop 联合命中验收
 

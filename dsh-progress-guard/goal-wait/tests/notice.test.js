@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fixture, tick, waitArgs } from './fixture.js';
 
 function notice(f) {
-  return f.ctx.sessionProjections.snapshot(f.session, ['localGoalWait']).values.localGoalWait;
+  return f.ctx.sessionProjections.getProjections(f.session, ['localGoalWait']).values.localGoalWait;
 }
 
 test('the session wire publishes only the active wait action and its completed turn', async () => {
@@ -16,7 +16,7 @@ test('the session wire publishes only the active wait action and its completed t
     f.session.append('turn/end', { turn, reason: { kind: 'completed' } });
     assert.deepEqual(notice(f), { turn, action: '完成确认后回复继续' });
     const registry = f.ctx.sessionProjections;
-    assert.equal(Object.hasOwn(registry.snapshot(f.session, registry.summaryKeys()).values, 'localGoalWait'), false);
+    assert.equal(Object.hasOwn(registry.getProjections(f.session, registry.summaryKeys()).values, 'localGoalWait'), false);
 
     const reopened = await fixture({ driver: false, id: f.session.id, seed: f.session.snapshotEvents() });
     try {

@@ -1,22 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
-export const inject = ['tools', 'agents', 'agentLoop', 'agentPresets', 'sessionSkillCatalog', 'tokenMeter'];
-const DIRECTORY = 'D:/agents/run-evidence/retro-improvements/20261111';
-const MAIN = 'session-21b91010-0f59-4226-b882-441caf031515';
+export const inject = ['tools', 'agents', 'agentPresets', 'skills', 'tokenMeter'];
+const DIRECTORY = 'D:/agents/run-evidence/dsh-compaction-256k';
 const body = result => (result?.content ?? []).map(block => block.type === 'text' ? block.text : '').join('\n');
 
 export async function apply(ctx) {
-  const report = { checkedAt: new Date().toISOString(), modelRequestMade: false, activeMain: false, checks: {} };
-  const hmr = ctx.get('hmr');
-  // Read-only version-specific diagnostic; never evict or mutate the loader cache.
-  report.loadedEntryUrls = typeof hmr?.loadedUrls === 'function' ? [...hmr.loadedUrls()].filter(url => /(?:daily-update-guards|agent-reliability)\/(?:index|pwsh-guard|skill-loading)\.js/.test(url)).slice(0, 12) : [];
-  const main = ctx.agents.get(MAIN);
-  report.activeMain = !!main;
-  if (main) report.mainTools = ctx.tools.schemas(main).filter(tool => ['pwsh', 'skill', 'skill_reload'].includes(tool.name)).map(tool => ({ name: tool.name, description: tool.description }));
-  const handle = await ctx.agentLoop.createAgent(ctx, {
+  const report = { checkedAt: new Date().toISOString(), modelRequestMade: false, checks: {} };
+  const cwd = fileURLToPath(new URL('../../', import.meta.url));
+  const handle = await ctx.agents.create({
     sessionId: randomUUID(),
-    meta: { cwd: 'D:/agents/projects/dsh-plugins/dsh-compaction-256k', agentPreset: 'cordis' },
+    meta: { cwd, agentPreset: 'cordis' },
     setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'cordis'); },
   });
   const agent = handle.agent;
@@ -35,9 +30,10 @@ export async function apply(ctx) {
       return result.results[0]?.result;
     }
     const native = ctx.tools.get('skill', agent);
-    const schemas = ctx.tools.schemas(agent);
+    const schemas = ctx.tools.getAll(agent).map(({ name, description, parameters }) => ({ name, description, parameters }));
     report.skillReloadAvailable = schemas.some(tool => tool.name === 'skill_reload');
-    report.skillCatalog = await ctx.sessionSkillCatalog.list({ sessionId: agent.id }, signal).then(value => ({ available: !!value, serializedCharacters: JSON.stringify(value).length }));
+    const catalog = await ctx.skills.snapshot({ cwd, scope: agent, signal });
+    report.checks.catalog = catalog.skills.some(skill => skill.name === 'tdd') && catalog.skills.some(skill => skill.name === 'genui');
     if (report.skillReloadAvailable) {
       const first = await run('skill', { name: 'tdd' });
       const repeated = await run('skill', { name: 'tdd' });
@@ -58,7 +54,7 @@ export async function apply(ctx) {
     const pwsh = ctx.tools.get('pwsh', agent);
     report.nativePreflightAdvertised = pwsh?.description?.includes('Direct gh calls with a separate --json') === true;
     if (report.nativePreflightAdvertised) {
-      const rejected = await run('pwsh', { description: 'Check bad native arguments without executing gh', command: 'gh issue list --json number,title' });
+      const rejected = await run('pwsh', { description: 'Check bad native arguments without executing gh', command: 'if ($false) { gh issue list --json number,title }' });
       report.checks.nativeArgumentsRejected = !!rejected?.isError && /PWSH_PREFLIGHT_REJECTED|bare-comma-array/.test(body(rejected) + JSON.stringify(rejected?.error ?? {}));
       const accepted = await run('pwsh', { description: 'Verify the original command executor', command: "Write-Output 'RETRO-PREFLIGHT-OK'" });
       report.checks.originalExecutorPreserved = !accepted?.isError && body(accepted).includes('RETRO-PREFLIGHT-OK');
@@ -67,10 +63,11 @@ export async function apply(ctx) {
     report.status = report.skillReloadAvailable && report.nativePreflightAdvertised && Object.values(report.checks).every(Boolean) ? 'pass' : 'pending-runtime-reload';
   } catch (error) {
     report.status = 'fail';
-    report.error = { name: error.name, message: String(error.message).slice(0, 500) };
+    report.error = { name: error.name, code: error.code };
   } finally {
     await handle.dispose();
     await mkdir(DIRECTORY, { recursive: true });
-    await writeFile(`${DIRECTORY}/host-smoke.json`, JSON.stringify(report, null, 2) + '\n');
+    await writeFile(`${DIRECTORY}/retro-smoke.json`, JSON.stringify(report, null, 2) + '\n');
   }
+  if (report.status !== 'pass') throw new Error('Fresh Agent skill and PowerShell integration check failed. See retro-smoke.json.');
 }

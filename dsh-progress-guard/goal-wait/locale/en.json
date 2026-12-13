@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Goal human-action wait",
-    "description": "Pause automatic goal rounds until a direct human reply, optionally requiring an exact match, or a verified registered receipt."
+    "description": "Show the pending action at the end of the turn and stop automatic goal rounds. Resume once on a human reply, an exact phrase or a verified receipt."
   }
 }

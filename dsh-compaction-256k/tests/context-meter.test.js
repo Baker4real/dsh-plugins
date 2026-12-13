@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { loadOverlayPatches } from "@deepseek-ai/dsh-app-boot";
 import Engine from "../index.js";
 import { Context } from "@deepseek-ai/cordis";
-import SessionStore, { Session, SessionId } from "@deepseek-ai/dsh-session";
+import { SessionId } from "@deepseek-ai/dsh-session";
+import { PersistedSessionDataService } from "@deepseek-ai/dsh-session-data-persisted";
+import { SessionStore } from "@deepseek-ai/dsh-session-store";
 import ProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import { createCompactionSettingsProjection } from "../context-meter/index.js";
 
@@ -272,16 +274,63 @@ test("sessions without the local engine hide the meter", async (t) => {
   });
 });
 
+// Feed only storage rows at the cache boundary. The SDK owns validation, replay and views.
+async function projectionHost(ctx) {
+  const rows = new Map();
+  ctx.provide("sessionProjectionCache", { checkpointRowsForHeader: header => rows.get(header.id) });
+  await ctx.plugin(PersistedSessionDataService);
+  await ctx.plugin(SessionStore);
+  await ctx.plugin(ProjectionRegistry);
+  return async (id, events, checkpoint, agentPreset = "standard") => {
+    const data = await ctx.sessionData.create(SessionId(id), { agentPreset });
+    try {
+      if (checkpoint) {
+        rows.set(id, checkpoint);
+        const snapshot = ctx.sessionProjections.getProjectionsFromCache(data.header);
+        if (snapshot?.values.compactionSettings) return { snapshot, checkpoint, cached: true };
+      }
+      const session = ctx.sessions.prepare(data, { mode: "create" });
+      await data.flush();
+      const detach = ctx.sessions.enter(session);
+      try {
+        ctx.sessions.announce(session);
+        for (const event of events) session.append(event.type, event.data);
+        const snapshot = ctx.sessionProjections.getProjections(session);
+        const state = data.getState("compactionSettings");
+        assert.equal(state.meta.error, false);
+        const row = { ver: state.meta.stateVersion, seq: state.meta.seq, val: state.value };
+        return { snapshot, checkpoint: { compactionSettings: row }, cached: false };
+      } finally { detach(); }
+    } finally { await data.close(); }
+  };
+}
+
+test("a preset selected after creation supersedes the header and cached pre-selection settings", async t => {
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const project = await projectionHost(ctx);
+  const definitions = new Map(["standard", "chat"].map((name, index) => [name, { config: { plugins: [
+    { name: "@local/dsh-compaction-256k", config: { thresholdTokens: index ? 131_072 : 262_144 } },
+  ] } }]));
+  await ctx.sessionProjections.register(createCompactionSettingsProjection({ agentPresets: { definitions }, get: name => ctx.get(name) }));
+  const previous = { compactionSettings: { ver: 3, seq: 0, val: { sessionId: "selected", preset: "standard" } } };
+  const result = await project("selected", [{ type: "agent-preset/selected", data: { agentPreset: "chat" } }], previous);
+  assert.equal(result.snapshot.values.compactionSettings.thresholdTokens, 131_072);
+  assert.equal(result.cached, false);
+  assert.equal((await project("selected", [], result.checkpoint)).snapshot.values.compactionSettings.thresholdTokens, 131_072);
+  const unconfigured = await project("unknown", [{ type: "agent-preset/selected", data: { agentPreset: "unknown" } }]);
+  assert.deepEqual(unconfigured.snapshot.values.compactionSettings, { auto: false });
+});
+
 test("a restored checkpoint uses the newly installed preset even without a new request", async () => {
   async function restore(config, checkpoint) {
     const ctx = new Context();
     try {
-      await ctx.plugin(SessionStore);
-      await ctx.plugin(ProjectionRegistry);
+      const project = await projectionHost(ctx);
       await ctx.sessionProjections.register(fixture(config));
-      const session = new Session(SessionId("meter-resume"));
-      const events = checkpoint ? [] : [{ ...requestHeader(), seq: 0 }];
-      return ctx.sessionProjections.restore(checkpoint ?? {}, events, checkpoint ? 1 : 0, session.header, 0);
+      const result = await project("meter-resume", checkpoint ? [] : [requestHeader()], checkpoint);
+      assert.equal(result.cached, !!checkpoint);
+      return result;
     } finally { await ctx.fiber.dispose(); }
   }
   const old = await restore({ thresholdTokens: 262_144 });
@@ -298,27 +347,25 @@ test("a restored checkpoint uses the newly installed preset even without a new r
 test("restoration selects the right session override after switching models or editing the global limit", async t => {
   const ctx = new Context();
   t.after(() => ctx.fiber.dispose());
-  await ctx.plugin(SessionStore);
-  await ctx.plugin(ProjectionRegistry);
+  const project = await projectionHost(ctx);
   const fiber = await ctx.plugin(await import("../settings.js"), { thresholdK: 256 });
   const definitions = new Map([["standard", { config: { plugins: [{ name: "@local/dsh-compaction-256k" }] } }]]);
   await ctx.sessionProjections.register(createCompactionSettingsProjection({ agentPresets: { definitions }, get: name => ctx.get(name) }));
   const restore = (id, checkpoint) => {
-    const session = new Session(SessionId(id));
     const events = checkpoint ? [] : [{ ...requestHeader(), seq: 0 }, { ...requestHeader("other"), seq: 1 },
       { type: "request/context", data: { provider: "other", model: "k3", contextWindow: 1_048_576 }, seq: 2 }];
-    return ctx.sessionProjections.restore(checkpoint ?? {}, events, checkpoint ? 3 : 0, session.header, 0);
+    return project(id, events, checkpoint);
   };
-  const a = restore("first");
-  const b = restore("second");
+  const a = await restore("first");
+  const b = await restore("second");
   const key = a.snapshot.values.compactionSettings.sessionKey;
   assert.match(key, /^[0-9a-f]{64}$/);
   assert.notEqual(key, b.snapshot.values.compactionSettings.sessionKey);
   await fiber.update({ thresholdK: 384, sessionThresholds: { [key]: 128 } });
-  assert.equal(restore("first", a.checkpoint).snapshot.values.compactionSettings.effectiveThresholdTokens, 131_072);
-  assert.equal(restore("second", b.checkpoint).snapshot.values.compactionSettings.effectiveThresholdTokens, 393_216);
+  assert.equal((await restore("first", a.checkpoint)).snapshot.values.compactionSettings.effectiveThresholdTokens, 131_072);
+  assert.equal((await restore("second", b.checkpoint)).snapshot.values.compactionSettings.effectiveThresholdTokens, 393_216);
   await fiber.update({ thresholdK: 384 });
-  assert.equal(restore("first", a.checkpoint).snapshot.values.compactionSettings.effectiveThresholdTokens, 393_216);
+  assert.equal((await restore("first", a.checkpoint)).snapshot.values.compactionSettings.effectiveThresholdTokens, 393_216);
 });
 
 test("each delivered preset prices the same route in the engine and a fresh projection", async t => {
@@ -327,24 +374,22 @@ test("each delivered preset prices the same route in the engine and a fresh proj
     .map(row => [row.config.id, row]));
   const ctx = new Context();
   t.after(() => ctx.fiber.dispose());
-  await ctx.plugin(SessionStore);
-  await ctx.plugin(ProjectionRegistry);
+  const project = await projectionHost(ctx);
   const form = loadOverlayPatches("dsh", patch)[0].insert.find(row => row.id === "compaction-threshold");
   assert.ok(form, "a single profile setting drives all presets");
   const fiber = await ctx.plugin(await import(form.name), form.config ?? {});
   const get = name => ctx.get(name);
   await ctx.sessionProjections.register(createCompactionSettingsProjection({ agentPresets: { definitions }, get }));
-  for (const preset of ["standard", "ptc", "minimal", "cordis"]) {
+  for (const preset of ["standard", "chat", "ptc", "minimal", "cordis"]) {
     const group = definitions.get(preset).config.plugins.find(p => p.id === "compaction");
     const config = group.config.find(row => row.id === "compaction-basic").config;
-    const engine = new Engine({ reflect: { provide() {} }, on() {}, get }, config);
+    const engine = new Engine({ reflect: { provide() {} }, on() {}, get, sessionProjections: ctx.sessionProjections }, config);
     await fiber.update({ thresholdK: 128 });
     assert.equal(engine.thresholdTokens, 131_072);
-    const session = new Session(SessionId(`fresh-${preset}`));
-    const { snapshot } = ctx.sessionProjections.restore({}, [
+    const { snapshot } = await project(`fresh-${preset}`, [
       { seq: 0, type: "request/header", data: { header: { config: { provider: "local", model: "fixture", maxTokens: 65_536 } } } },
       { seq: 1, type: "request/context", data: { provider: "local", model: "fixture", contextWindow: 922_000 } },
-    ], 0, { ...session.header, agentPreset: preset }, 0);
+    ], undefined, preset);
     const settings = snapshot.values.compactionSettings;
     assert.equal(settings.thresholdTokens, engine.thresholdTokens);
     assert.equal(settings.effectiveThresholdTokens, Math.min(engine.thresholdTokens, 737_600));
@@ -356,31 +401,34 @@ test("each delivered preset prices the same route in the engine and a fresh proj
 test("the host registry can load history and restore saved compaction state", async () => {
   const ctx = new Context();
   try {
-    await ctx.plugin(SessionStore);
-    await ctx.plugin(ProjectionRegistry);
-    const session = new Session(SessionId("context-meter-history"));
-    assert.deepEqual(ctx.sessionProjections.snapshot(session).values, {});
+    const project = await projectionHost(ctx);
+    const id = "context-meter-history";
+    const data = await ctx.sessionData.create(SessionId(id));
+    assert.deepEqual(ctx.sessionProjections.getProjections(data).values, {});
     const definition = fixture({
       thresholdTokens: 131_072,
       modelPolicies: [{ provider: "deepseek", model: "k3", thresholdRatio: 0.7 }],
     });
     await ctx.sessionProjections.register(definition);
     const legacy = { compactionSettings: { ver: 1, seq: 1, val: { available: true, thresholdTokens: 262_144 } } };
-    assert.equal(ctx.sessionProjections.restoreFloor(legacy), 0);
-    const replay = ctx.sessionProjections.restore(legacy, [
+    const replay = await project(id, [
       { ...requestHeader(), seq: 0 },
       { type: "request/context", data: { provider: "deepseek", model: "k3", contextWindow: 1_048_576 }, seq: 1 },
-    ], 0, session.header, 0);
+    ], legacy);
+    assert.equal(replay.cached, false);
     assert.equal(replay.snapshot.values.compactionSettings.effectiveThresholdTokens, 131_072);
-    assert.equal(replay.checkpoint.compactionSettings.ver, 3);
-    assert.equal(ctx.sessionProjections.restoreFloor({ compactionSettings: { ver: 2, seq: 1, val: { preset: "standard" } } }), 0);
-    const initial = ctx.sessionProjections.snapshot(session);
+    assert.equal(replay.checkpoint.compactionSettings.ver, 4);
+    const v2 = await project(id, [requestHeader()], { compactionSettings: { ver: 2, seq: 1, val: { preset: "standard" } } });
+    assert.equal(v2.cached, false);
+    const initial = ctx.sessionProjections.getProjections(data);
     assert.equal(initial.values.compactionSettings.thresholdTokens, 131_072);
-    const replayed = ctx.sessionProjections.restore({}, [{ ...requestHeader(), seq: 0 }], 0, session.header, 0);
+    const replayed = await project(id, [requestHeader()]);
     assert.equal(replayed.snapshot.values.compactionSettings.thresholdRatio, 0.7);
-    const resumed = ctx.sessionProjections.restore(replayed.checkpoint, [], 1, session.header, 0);
+    const resumed = await project(id, [], replayed.checkpoint);
+    assert.equal(resumed.cached, true);
     assert.deepEqual(resumed.snapshot.values, replayed.snapshot.values);
-    assert.deepEqual(ctx.sessionProjections.viewCheckpoint(replayed.checkpoint), replayed.snapshot.values);
+    assert.deepEqual(ctx.sessionProjections.getProjectionsFromCache(data.header).values, replayed.snapshot.values);
+    await data.close();
   } finally {
     await ctx.fiber.dispose();
   }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { markAgentLoopRequest } from '@deepseek-ai/dsh-llm';
 import { apply } from '../index.js';
+import { withInclusions } from './host-services.js';
 import { initialSources, foldSources } from '../citations.js';
 import { isTruncatedSseJsonFailure, reclassifyTruncatedSseFailure, recoverTruncatedSseStream } from '../stream-recovery.js';
 
@@ -17,7 +18,7 @@ function hostFixture() {
   });
   const originals = new Map(['web_fetch', 'web_search', 'skill', 'mcp__magpie__call_tool'].map(name => [name, basic(name)]));
   const tools = {
-    get: name => scoped.get(name) ?? originals.get(name),
+    ...withInclusions(name => scoped.get(name) ?? originals.get(name)),
     register: tool => { scoped.set(tool.name, tool); return () => scoped.delete(tool.name); },
     guard: () => () => {},
     execute: async () => ({ results: [], additionalContexts: [], concluded: false }),
@@ -34,7 +35,7 @@ function hostFixture() {
     effect,
     on: (name, callback) => { hooks.set(name, callback); effects.push(() => hooks.delete(name)); },
     agents: { list: () => [agent], get: id => id === agent.id ? agent : undefined },
-    sessionProjections: { register: async definition => { definition.stateSchema.parse(state); return { stateOf: () => state }; } },
+    sessionData: { register: async definition => { definition.stateSchema.parse(state); return { stateOf: () => state }; } },
     cordisInspect: { register: value => { provider = value; return () => { provider = undefined; }; } },
   };
   return {
@@ -100,6 +101,11 @@ test('negative controls: unrelated PI_AI_ERROR, non-PI_AI_ERROR codes, 4xx statu
     { message: 'Error reading response: malformed server-sent event JSON.', code: 'INVALID_REQUEST' },
     { message: 'Error reading response: malformed server-sent event JSON.', code: 'TRANSPORT' },
     { message: 'Error reading response: malformed server-sent event JSON.', code: 'AUTH' },
+    { message: 'Error reading response: malformed server-sent event JSON.', code: 'INVALID_TOOL_ARGUMENTS' },
+    { message: 'Error reading response: malformed server-sent event JSON.', code: 'CONTENT_REFUSED' },
+    { message: 'Error reading response: malformed server-sent event JSON.', code: 'PI_AI_ERROR', status: 429 },
+    { message: 'Error reading response: malformed server-sent event JSON', code: 'PI_AI_ERROR' },
+    { message: 'error reading response: malformed server-sent event json.', code: 'PI_AI_ERROR' },
     { message: 'Unexpected token < in JSON', code: 'PI_AI_ERROR' },
   ];
 
@@ -163,7 +169,7 @@ test('host llm/stream reclassifies truncated SSE error on loop and auxiliary str
   assert.equal(auxChunks.find(c => c.type === 'text-delta').text, 'Claim\uE200cite\uE202turnInvented\uE201');
 
   const status = await f.status();
-  assert.equal(status.version, '1.0.8');
+  assert.equal(status.version, '1.1.1');
   assert.equal(status.genuiValidationGuard, false);
   assert.equal(status.truncatedSseRetryGuard, true);
   assert.equal(status.metrics.reclassifiedSseErrors, 2);

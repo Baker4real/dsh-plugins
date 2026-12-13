@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Daily update guards",
-    "description": "Compacts daily-update schedules and background job lists, and blocks unsafe checked PowerShell command strings."
+    "description": "Compacts scheduled tasks and job lists and checks PowerShell arguments in native and PTC calls. PTC keeps the original program values."
   }
 }

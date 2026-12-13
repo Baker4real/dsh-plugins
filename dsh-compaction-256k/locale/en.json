@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Configurable threshold compaction",
-    "description": "Edit the 256K global default here. Click the remaining meter to set a session override. Automatic compaction makes room for new messages and avoids repeatedly rewriting the same summary. Smaller model budgets can trigger earlier."
+    "description": "Five presets share the 256K default cap. Smaller model budgets can trigger earlier. Edit the global limit here or use the meter for a session override. Automatic compaction avoids repeatedly rewriting the same summary."
   }
 }

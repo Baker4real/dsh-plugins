@@ -83,15 +83,17 @@ test('a managed replacement plan remains a candidate and does not prove applicat
 });
 
 test('verified prereleases use the same read-only plan as rc.1', async () => {
-  for (const hmrVersion of ['0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5']) {
+  for (const hmrVersion of ['0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.3.0-rc.1']) {
     const f = fixture({ hmrVersion });
     const result = await f.inspector.inspect(f.input);
     assert.equal(result.management.status, 'unmanaged');
     assert.equal(result.management.version, hmrVersion);
     assert.equal(f.calls.length, 1);
   }
-  const managed = fixture({ hmrVersion: '0.2.2-rc.5', pending: null });
-  assert.equal((await managed.inspector.inspect(managed.input)).requirements.host, 'live-reload-candidate');
+  for (const hmrVersion of ['0.2.2-rc.5', '0.3.0-rc.1']) {
+    const managed = fixture({ hmrVersion, pending: null });
+    assert.equal((await managed.inspector.inspect(managed.input)).requirements.host, 'live-reload-candidate');
+  }
   const unverified = fixture({ hmrVersion: '0.2.2-rc.4' });
   assert.equal((await unverified.inspector.inspect(unverified.input)).requirements.host, 'unknown');
   assert.equal(unverified.calls.length, 0);

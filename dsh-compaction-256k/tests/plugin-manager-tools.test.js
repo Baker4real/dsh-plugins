@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { apply, createPluginManagerTool } from "../plugin-manager-tools.js";
+import { apply, createPluginListTool, createCheckMiddleware } from "../plugin-manager-tools.js";
 import { fileURLToPath } from "node:url";
 
 function fixture() {
@@ -15,6 +15,7 @@ function fixture() {
   ];
   const ctx = {
     tools: { register: (value) => { definition = value; } },
+    on: (event, callback) => { assert.equal(event, "tools/execute"); assert.equal(typeof callback, "function"); },
     sandboxPolicy: { resolve: () => ({ mode: "danger-full-access" }) },
     pluginManager: {
       listBundles: async () => bundles,
@@ -26,6 +27,12 @@ function fixture() {
   const exec = { signal: new AbortController().signal };
   return { definition, exec };
 }
+
+test("the additional tool cannot shadow the official manager or perform any mutation", async () => {
+  const { definition, exec } = fixture();
+  assert.equal(definition.name, "plugin_list_compact");
+  await assert.rejects(definition.execute({ action: "install_bundle", target: "example" }, exec), /list_plugins|list_bundles/);
+});
 
 test("list_bundles filters by exact name before returning a row-free summary", async () => {
   const { definition, exec } = fixture();
@@ -55,20 +62,16 @@ test("full bundle listings drop GUI-only fields named by either host release", a
     },
     get: () => undefined,
   };
-  const tool = createPluginManagerTool(ctx, async () => { throw new Error("listing must not run the local check"); });
+  const tool = createPluginListTool(ctx);
   const output = JSON.parse(await tool.execute({ action: "list_bundles" }, { signal: new AbortController().signal }));
   assert.deepEqual(output.entries, [{ name: "rc1-row", rows: [{ rowId: "a" }] }, { name: "rc2-row", rows: [{ rowId: "b" }] }]);
 });
 
-test("an install that resolves to another package tells the agent it was rolled back", async () => {
-  const ctx = {
-    sandboxPolicy: { resolve: () => ({ mode: "danger-full-access" }) },
-    pluginManager: { installBundle: async () => ({ application: "failed", error: { code: "unexpected-package" } }) },
-    get: () => undefined,
-  };
-  const tool = createPluginManagerTool(ctx, async () => { throw new Error("unrelated packages must not run the local check"); });
-  const output = JSON.parse(await tool.execute({ action: "install_bundle", target: "unrelated-package@1.0.0" }, { signal: new AbortController().signal }));
-  assert.match(output.nextStep, /rolled back; report this to the user/);
+test("the official manager retains its own rollback and approval result", async () => {
+  const check = createCheckMiddleware({}, async () => assert.fail("unrelated packages must not run the local check"));
+  const official = { isError: false, value: '{"application":"failed","nextStep":"rolled back; report this to the user"}', content: [] };
+  const exec = { name: "plugin_manager", arguments: { action: "install_bundle", target: "unrelated-package@1.0.0" }, signal: AbortSignal.timeout(1000) };
+  assert.equal(await check(exec, async () => official), official);
 });
 
 test("list pagination rejects a limit above 100", async () => {
@@ -83,11 +86,11 @@ test("a failed local bundle check blocks installation before the manager changes
     pluginManager: { installBundle: async (...args) => { mutations.push(args); return { application: "applied" }; } },
     get: () => undefined,
   };
-  const tool = createPluginManagerTool(ctx, async () => { throw new Error("local bundle check failed: incompatible projection"); });
-  await assert.rejects(tool.execute({
+  const check = createCheckMiddleware(ctx, async () => { throw new Error("local bundle check failed: incompatible projection"); });
+  await assert.rejects(check({ name: "plugin_manager", arguments: {
     action: "install_bundle",
     target: fileURLToPath(new URL("../daily-update-guards", import.meta.url)),
-  }, { signal: new AbortController().signal }), /local bundle check failed/);
+  }, signal: new AbortController().signal }, ctx.pluginManager.installBundle), /local bundle check failed/);
   assert.deepEqual(mutations, []);
 });
 
@@ -98,10 +101,10 @@ test("official file/link specs and surrounding whitespace cannot bypass local va
     pluginManager: { installBundle: async () => { calls += 1; return { application: "applied" }; } },
     get: () => undefined,
   };
-  const tool = createPluginManagerTool(ctx, async () => { throw new Error("check refused"); });
+  const check = createCheckMiddleware(ctx, async () => { throw new Error("check refused"); });
   const directory = fileURLToPath(new URL("../context-meter", import.meta.url));
   for (const target of [`file:${directory}`, `link:${directory}`, `  ${directory}  `]) {
-    await assert.rejects(tool.execute({ action: "install_bundle", target }, { signal: new AbortController().signal }), /check refused/);
+    await assert.rejects(check({ name: "plugin_manager", arguments: { action: "install_bundle", target }, signal: new AbortController().signal }, ctx.pluginManager.installBundle), /check refused/);
   }
   assert.equal(calls, 0);
 });
@@ -116,24 +119,27 @@ test("local bundle and plugin re-enables validate first; recovery disables and u
     installBundle: async (...args) => { operations.push(["install", ...args]); return { application: "applied" }; },
   };
   const ctx = { pluginManager: manager, sandboxPolicy: { resolve: () => ({ mode: "danger-full-access" }) }, get: () => undefined };
-  const exec = { signal: new AbortController().signal };
-  const blocked = createPluginManagerTool(ctx, async () => { throw new Error("regression failed"); });
+  const exec = { name: "plugin_manager", signal: new AbortController().signal };
+  const dispatch = (check, args) => check({ ...exec, arguments: args }, async () => {
+    const operation = { set_bundle: "setBundleEnabled", set_plugin: "setPluginEnabled", remove_bundle: "removeBundle", install_bundle: "installBundle" }[args.action];
+    return manager[operation](args.target, args.enabled);
+  });
+  const blocked = createCheckMiddleware(ctx, async () => { throw new Error("regression failed"); });
   for (const args of [
     { action: "set_bundle", target: "@local/dsh-compaction-context-meter", enabled: true },
     { action: "set_plugin", target: "meter-row", enabled: true },
-  ]) await assert.rejects(blocked.execute(args, exec), /regression failed/);
+  ]) await assert.rejects(dispatch(blocked, args), /regression failed/);
   assert.deepEqual(operations, []);
   for (const args of [
     { action: "set_bundle", target: "@local/dsh-compaction-context-meter", enabled: false },
     { action: "set_plugin", target: "meter-row", enabled: false },
     { action: "remove_bundle", target: "@local/dsh-compaction-context-meter" },
     { action: "install_bundle", target: "unrelated-package@1.0.0" },
-  ]) assert.equal(JSON.parse(await blocked.execute(args, exec)).application, "applied");
+  ]) assert.equal((await dispatch(blocked, args)).application, "applied");
   assert.equal(operations.length, 4);
 
-  const report = { status: "passed", hostVersion: "0.2.2-rc.1" };
-  const passed = createPluginManagerTool(ctx, async () => { operations.push(["check"]); return report; });
-  const output = JSON.parse(await passed.execute({ action: "set_bundle", target: "@local/dsh-compaction-context-meter", enabled: true }, exec));
+  const passed = createCheckMiddleware(ctx, async () => { operations.push(["check"]); });
+  const output = await dispatch(passed, { action: "set_bundle", target: "@local/dsh-compaction-context-meter", enabled: true });
   assert.deepEqual(operations.slice(-2), [["check"], ["bundle", "@local/dsh-compaction-context-meter", true]]);
-  assert.deepEqual(output.localValidation, report);
+  assert.deepEqual(output, { application: "applied" });
 });

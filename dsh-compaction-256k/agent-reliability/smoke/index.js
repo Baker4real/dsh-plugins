@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { LlmAdapter, markAgentLoopRequest, BlockAssembler, createToolResultMessage } from '@deepseek-ai/dsh-llm';
 
-export const inject = ['agentLoop', 'agentPresets', 'sessionProjections', 'tools', 'llm', 'tokenMeter', 'skills'];
+export const inject = ['agents', 'agentPresets', 'tools', 'llm', 'tokenMeter', 'skills'];
 const resultPath = 'D:/agents/run-evidence/retro-improvements/20261110/host-smoke-result.json';
 const url = 'https://usemagpie.ai/docs/start';
 const sourceId = 'web' + createHash('sha256').update(url).digest('hex').slice(0, 16);
@@ -23,14 +23,14 @@ export async function apply(ctx) {
   const sessionId = 'session-reliability-smoke-' + randomUUID();
   let handle, report = { status: 'failed', sessionId, externalModelRequests: 0 };
   try {
-    handle = await ctx.agentLoop.createAgent(ctx, {
+    handle = await ctx.agents.create({
       sessionId, meta: { cwd: fileURLToPath(new URL('../../', import.meta.url)), agentPreset: 'cordis' },
       agentOptions: { provider, model: 'repair' },
       setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'cordis'); },
     });
     const agent = handle.agent;
     const signal = AbortSignal.timeout(45000);
-    const definitions = ctx.tools.schemas(agent);
+    const definitions = ctx.tools.getAll(agent);
     if (!definitions.find(tool => tool.name === 'web_fetch')?.parameters?.properties?.section || !definitions.some(tool => tool.name === 'genui_reference')) throw new Error('Fresh agent lacks section tooling');
     const nativeSkill = ctx.tools.get('skill', agent);
     const skillSnapshot = await ctx.skills.snapshot({ cwd: fileURLToPath(new URL('../../', import.meta.url)), scope: agent, signal });

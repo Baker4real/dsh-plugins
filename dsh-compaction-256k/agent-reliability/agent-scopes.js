@@ -23,7 +23,7 @@ export function registerAgentScopes(ctx, ...installers) {
         stack.dispose();
       };
     }, 'agent-reliability: scoped tools');
-    installed.set(agent.id, { dispose, wrapped });
+    installed.set(agent.id, { dispose, names: () => wrapped.flatMap(item => typeof item === 'function' ? item() : item) });
   }
 
   function disposeAll() {
@@ -40,7 +40,7 @@ export function registerAgentScopes(ctx, ...installers) {
 
   return sessionId => ({
     activeAgents: installed.size,
-    wrappers: sessionId ? [...(installed.get(sessionId)?.wrapped ?? [])]
-      : [...new Set([...installed.values()].flatMap(item => item.wrapped))],
+    wrappers: sessionId ? installed.get(sessionId)?.names() ?? []
+      : [...new Set([...installed.values()].flatMap(item => item.names()))],
   });
 }

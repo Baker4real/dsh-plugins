@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "每日更新工具守卫",
-    "description": "精简每日更新任务和后台任务列表，并拦截高风险的受检 PowerShell 命令字符串。"
+    "description": "在 Native 和 PTC 调用中精简定时任务和后台列表的展示，预检 PowerShell 参数。PTC 保留程序收到的原始值。"
   }
 }

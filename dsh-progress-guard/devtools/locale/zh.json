@@ -1,1 +1,1 @@
-{"meta":{"title":"Harness 开发诊断","description":"查看插件热更新预检摘要或明细，核对插槽归属和启用状态，提供 API 查询、原生命中测试和按会话绑定的页面验收。"}}
+{"meta":{"title":"Harness 开发诊断","description":"用 LocalRuntime 查询 Host 插件状态与校验结果，查看热更新预检、插槽归属和 API，执行原生命中测试和按会话绑定的页面验收。"}}

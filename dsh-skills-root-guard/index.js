@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
+import { isAbsolute, posix, resolve, win32 } from 'node:path';
 
 function isWindowsAbsolute(path) {
   return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
@@ -27,13 +27,29 @@ function configuredPath(value, fallback) {
 
 async function canonicalPath(filePath, cwd) {
   const absolute = absolutePath(filePath, cwd);
-  try { return await realpath(absolute); } catch { /* A new write target does not exist yet. */ }
-  const windows = isWindowsAbsolute(absolute);
-  try {
-    const parent = await realpath(windows ? win32.dirname(absolute) : dirname(absolute));
-    return windows ? win32.join(parent, win32.basename(absolute)) : join(parent, basename(absolute));
+  const paths = isWindowsAbsolute(absolute) ? win32 : posix;
+  // A patch may create several directories below an existing junction.
+  let ancestor = absolute;
+  for (;;) {
+    try { return paths.join(await realpath(ancestor), paths.relative(ancestor, absolute)); }
+    catch (error) {
+      const parent = paths.dirname(ancestor);
+      if (parent === ancestor || error.code !== 'ENOENT') return absolute;
+      ancestor = parent;
+    }
   }
-  catch { return absolute; }
+}
+
+async function mutationPaths(name, args) {
+  if (name === 'write' || name === 'edit') return [args?.file_path];
+  if (name !== 'apply_patch' || typeof args?.input !== 'string') return [];
+  const { parsePatch, PatchParseError } = await import('@deepseek-ai/dsh-fs-patch');
+  try {
+    return parsePatch(args.input).flatMap(op => op.moveTo === undefined ? [op.path] : [op.path, op.moveTo]);
+  } catch (error) {
+    if (error instanceof PatchParseError) return []; // The file tool owns syntax diagnostics and never applies these.
+    throw error;
+  }
 }
 
 function isInsideSkillsRoot(path, root) {
@@ -46,12 +62,21 @@ function isInsideAsar(path) {
   return /\/app\.asar(?:\/|$)/i.test(path.replace(/\\/g, '/'));
 }
 
+function asarGuidance(ctx) {
+  const providers = ctx.get('cordisInspect')?.list() ?? [];
+  const host = id => providers.some(row => row.platform === 'host' && row.id === id);
+  return 'app.asar 是打包文件，原生 grep/glob 不能检索其中的路径。已知文件请用 read 分段读取。' +
+    (host('SourceNav') ? '可用 Host SourceNav 定位和检索包内文件。' :
+      '需要列目录或有界检索时，按 dsh-doc 使用 DSH_NODE_EXECUTABLE（ELECTRON_RUN_AS_NODE=1）。') +
+    (host('Source') ? '可用 Host Source.searchFile 检索单个已知文件。' : '');
+}
+
 export const inject = ['workingDirectory'];
 
 export function apply(ctx, config = {}) {
   const skillsRoot = configuredPath(config.skillsRoot, DEFAULT_SKILLS_ROOT);
   const guardedEntry = configuredPath(config.guardedEntry, DEFAULT_GUARDED_ENTRY);
-  const physicalRoot = skillsRoot === DEFAULT_SKILLS_ROOT ? skillsRoot : canonicalPath(skillsRoot);
+  const physicalRoot = canonicalPath(skillsRoot);
   ctx.on('tools/pre-execute', async (exec, next) => {
     const decision = await next();
     if (decision.kind !== 'allow') return decision;
@@ -64,28 +89,28 @@ export function apply(ctx, config = {}) {
       const cwd = exec.agent ? ctx.workingDirectory.get(exec.agent.session) : undefined;
       if (!isAnyAbsolute(searchPath) && !cwd) return decision;
       if (!isInsideAsar(await canonicalPath(searchPath, cwd))) return decision;
-      return {
-        kind: 'deny',
-        reason: 'app.asar 是打包文件，原生 grep/glob 不能检索其中的路径。' +
-          '请改用 Host SourceNav 定位包内文件，或用 Source.searchFile 检索单个已知文件。',
-      };
+      return { kind: 'deny', reason: asarGuidance(ctx) };
     }
 
-    if (toolName !== 'write' && toolName !== 'edit') return decision;
-
-    const filePath = args?.file_path;
-    if (!filePath) return decision;
-
+    const paths = await mutationPaths(toolName, args);
+    if (!paths.length) return decision;
     const cwd = exec.agent ? ctx.workingDirectory.get(exec.agent.session) : undefined;
-    if (!isAnyAbsolute(filePath) && !cwd) return decision;
-
-    if (!isInsideSkillsRoot(await canonicalPath(filePath, cwd), await physicalRoot)) return decision;
-
-    return {
-      kind: 'deny',
-      reason: `直接写入现役 skills 根（${skillsRoot}）被拦截。` +
-        `skill 的安装、更新和重写只能走受管入口 ${guardedEntry}（先 --dry-run 再 apply）。` +
-        '请先在候选目录里改好，再用受管入口安装。',
-    };
+    const fs = ctx.get('fs');
+    for (const filePath of paths) {
+      if (exec.signal?.aborted) return { kind: 'cancel' };
+      if (typeof filePath !== 'string' || !filePath) continue;
+      // Use the file tool's provider for standalone calls, home expansion and aliases.
+      const target = await fs?.resolve(filePath, { cwd, signal: exec.signal });
+      const displayPath = target?.displayPath ?? absolutePath(filePath, cwd ?? process.cwd());
+      const physicalPath = target ? fs.processPath(target) : await canonicalPath(displayPath);
+      if (!isInsideSkillsRoot(displayPath, skillsRoot) && !isInsideSkillsRoot(physicalPath, await physicalRoot)) continue;
+      return {
+        kind: 'deny',
+        reason: `直接写入现役 skills 根（${skillsRoot}）被拦截。` +
+          `skill 的安装、更新和重写只能走受管入口 ${guardedEntry}（先 --dry-run 再 apply）。` +
+          '请先在候选目录里改好，再用受管入口安装。',
+      };
+    }
+    return decision;
   });
 }

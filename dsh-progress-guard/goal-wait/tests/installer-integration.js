@@ -8,16 +8,9 @@ const { readFileSync: readRawFileSync } = createRequire(import.meta.url)('origin
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context } from '@deepseek-ai/cordis';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
-import ProjectionRegistry from '@deepseek-ai/dsh-session-projection';
-import AgentRegistry from '@deepseek-ai/dsh-agent';
-import AgentLoop from '@deepseek-ai/dsh-agent-loop';
-import GoalService from '@deepseek-ai/dsh-goal';
-import ToolsService from '@deepseek-ai/dsh-tools';
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
-import LlmRuntime, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm';
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
-import * as RoundDriver from '@deepseek-ai/dsh-goal-round-driver';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm';
+import { mountWaitLoop } from './host.js';
 import * as WaitPlugin from '../index.js';
 
 const own = 'D:/Codex/evidence/dsh-goal-wait-20261110';
@@ -95,9 +88,7 @@ try {
   original = launch('original-app', exe, [script]);
   await until(() => existsSync(`${directory}/original-ready.json`), 5000, 'Original fixture readiness timed out.');
   assert.equal(json(`${directory}/original-ready.json`).ownerTokenSha256, ownerTokenSha256);
-  await ctx.plugin(SessionStore); await ctx.plugin(ProjectionRegistry); await ctx.plugin(AgentRegistry);
-  await ctx.plugin(SystemPrompt, {}); await ctx.plugin(LlmRuntime); await ctx.plugin(ToolsService, {}); await ctx.plugin(NativeExecutor);
-  await ctx.plugin(GoalService); await ctx.plugin(RoundDriver); await ctx.plugin(WaitPlugin, { receiptRoots: [directory], receiptPollMs: 250 }); await ctx.plugin(AgentLoop, {});
+  await mountWaitLoop(ctx, WaitPlugin, { receiptRoots: [directory], receiptPollMs: 250 });
   class ModelBoundary extends LlmAdapter {
     async *stream() {
       requests++;

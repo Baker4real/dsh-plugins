@@ -16,7 +16,7 @@ DeepSeek Harness 的本地进度防复读插件；`devtools/` 是独立诊断 bu
 ## 技术与目录
 
 JavaScript ESM、Cordis Host 插件、ModuleLoader Client 产物、Session projection；无构建步骤。
-`index.js` 注册 Host，`policy.js` 判定重复，`client.js` 包装官方 renderer；`tests/` 放行为和边界回归，`scripts/` 放统一检查，`smoke/` 与 `ui-smoke/` 是临时安装后卸载的验收源码。
+`index.js` 注册 Host，`policy.js` 判定重复。聊天由官方渲染，旧 `client.js` 仅供历史回归。`tests/` 放行为和边界回归，`scripts/` 放统一检查，`smoke/` 是临时安装后卸载的 Host 验收包。
 
 ## 改动边界
 
@@ -27,6 +27,6 @@ JavaScript ESM、Cordis Host 插件、ModuleLoader Client 产物、Session proje
 ## 状态与接手
 
 功能与接口以 [README](README.md) 和 [环境工具](docs/environment-tools.md) 为准，阶段性证据见 [实施验证](docs/verification.md)。
-接手先分别读取 Host 激活、Client 实际 revision，以及这个包自己的 `registrations`。要某个槽的获胜者才传 `slot`。Config schema 的 absent 不是停用。
+进度去重查本包 Host 激活和官方 `ui-chat` 实际加载。诊断与等待插件各查自己的 Client。某个键的获胜者用 `slot` 和 `entryKey` 核对。Config schema 的 absent 只说明没有 schema。
 
 维护目标等待时读 [goal-wait 说明](goal-wait/README.md)，运行 `node goal-wait/scripts/check.mjs`。需要实际安装器联调时才运行该说明的显式跨包入口；不要在真实任务上为测试调用 `wait_goal`。

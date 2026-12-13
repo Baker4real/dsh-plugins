@@ -1,6 +1,6 @@
 export const DEFAULT_THRESHOLD_TOKENS = 256 * 1024;
 
-// Match rc.5's exact-route precedence. Retention is a choice of forms, not two independent fields.
+// Match the official engine's exact-route precedence. Retention selects one form.
 export function pressureBudget(config, target, contextWindow, output = 0) {
   const override = config.modelPolicies?.find(p => p.provider === target.provider && p.model === target.model);
   const thresholdRatio = override?.thresholdRatio ?? config.thresholdRatio ?? 0.8;

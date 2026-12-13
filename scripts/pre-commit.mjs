@@ -34,14 +34,14 @@ const targets = [
   },
   {
     name: 'workbench-release',
-    match: file => /^scripts\/workbench-release(?:\.test)?\.mjs$/.test(file) || file === 'scripts/pre-commit.mjs',
+    match: file => /^scripts\/workbench-[\w.-]+\.mjs$/.test(file) || file === 'scripts/pre-commit.mjs',
     cwd: root,
     args: ['--test', 'scripts/workbench-release.test.mjs'],
   },
   {
     name: 'desktop-compatibility (portable SDK)',
     match: file => file.endsWith('/package.json') || bundles.some(({ dir }) => file.startsWith(`${dir}/`))
-      || file.startsWith('patches/genui-submit/') || file === 'patches/genui-submit-0.18.0.diff'
+      || file.startsWith('patches/genui-submit/') || /^patches\/genui-submit-[\w.-]+\.diff$/.test(file)
       || /^scripts\/(?:.*compat.*|.*matrix.*|pre-commit|check-source)\.mjs$/.test(file)
       || file === '.github/workflows/check.yml',
     cwd: root,
@@ -63,7 +63,7 @@ const targets = [
     name: 'dsh-compaction-256k/daily-update-guards',
     match: file => file.startsWith('dsh-compaction-256k/daily-update-guards/'),
     cwd: join(root, 'dsh-compaction-256k'),
-    args: ['--test', 'daily-update-guards/tests/*.test.js'],
+    args: ['--import', '../scripts/compat-sdk.mjs', '--test', 'daily-update-guards/tests/*.test.js'],
   },
   {
     name: 'dsh-compaction-256k preset sync',

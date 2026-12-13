@@ -1,4 +1,4 @@
 {
   "title": "Skills 根写入守卫",
-  "description": "拦截对指定 skills 根的直接写入，提示受管安装入口，并引导 ASAR 搜索使用 Host 源码读取器。"
+  "description": "拦截对指定 skills 根的直接写入、补丁、删除和移动，提示受管安装入口，并按当前 Host 能力引导 ASAR 读取。"
 }

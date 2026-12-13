@@ -112,6 +112,8 @@ test('the compact tool preserves read-only dispatch and enforces its budget on t
     return { mode: 'catalog', services: Array.from({ length: 50 }, (_, index) => ({ key: `service-${index}`, methods: [{ signature: 'read()' }] })) };
   } } };
   apply(ctx);
+  assert.match(definition.description, /cordis_inspect\b/);
+  assert.doesNotMatch(definition.description, /cordis_inspect_list|cordis_inspect_query/);
   const agent = {}, signal = new AbortController().signal;
   const input = { service: 'llm' };
   const result = await definition.execute({ platform: 'host', provider: 'Service', method: 'listService', input, maxBytes: 800, limit: 1 }, { agent, signal });

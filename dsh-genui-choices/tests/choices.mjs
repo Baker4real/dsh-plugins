@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import vm from 'node:vm';
 
-const { values: { portable, desktop, submission } } = parseArgs({
-  options: { portable: { type: 'boolean' }, desktop: { type: 'boolean' }, submission: { type: 'string' } },
+const { values: { portable, desktop, submission, templates } } = parseArgs({
+  options: { portable: { type: 'boolean' }, desktop: { type: 'boolean' }, submission: { type: 'string' }, templates: { type: 'string' } },
 });
 assert.ok(!(portable && desktop), 'Choose either --portable or --desktop');
 if (!portable && !process.versions.electron) {
@@ -67,6 +67,17 @@ function chat(language) {
   };
 }
 
+if (templates) {
+  const packets = JSON.parse(templates);
+  assert.equal(packets.length, 4);
+  for (const { lang, single, grouped } of packets) {
+    const target = chat(lang);
+    target.expectReply(single, lang === 'zh' ? '我选「A」' : 'I chose “A”');
+    target.expectReply(grouped, lang === 'zh' ? '我的选择：\n• A\n• B' : 'My choices:\n• A\n• B');
+    target.expectReply(grouped + ' extra', undefined);
+    target.dispose();
+  }
+}
 const prefix = '[genui-action] pick-style。用户刚刚在界面中触发了动作 "pick-style"，请根据组件数据执行相应操作，并用 dsh-ui 输出更新后的界面。 组件数据: ';
 const single = prefix + '{"question":"哪种风格？","selected":["水彩：浅蓝与金色"],"mode":"single"}';
 const zh = chat('zh');

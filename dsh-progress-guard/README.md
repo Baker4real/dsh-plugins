@@ -7,7 +7,7 @@ intent: 说明独立插件的修复行为、安装边界、验证和回滚方式
 
 # 进度防复读
 
-`@local/dsh-progress-guard` 是独立 bundle，不改写宿主安装。DSH `0.2.2-rc.5` 通过了 Host 行为和 Client 生命周期检查，Desktop 上也确认了 Host 投影激活与 `assistant-step` 插槽接管。升级宿主后重新核对版本、插槽和依赖。历史验收见 [实施验证](docs/verification.md)；人工等待则由独立的 [goal-wait](goal-wait/README.md) bundle 提供。
+`@local/dsh-progress-guard` 1.2.0 适配 DSH `0.3.0-rc.1`，只在 Host 处理重复进度。聊天展示和折叠由官方界面负责。人工等待由独立的 [goal-wait](goal-wait/README.md) bundle 提供。旧版接管 `assistant-step` 的历史验收见 [实施验证](docs/verification.md)。
 
 ## 行为
 
@@ -15,15 +15,15 @@ Host projection 从持久会话事件检测同一 Turn 中相同的中间进度�
 
 从 1.1.1 起，`llm/stream` 在首个文本块之前直接交付推理和工具帧，纯工具步骤不会等到完成才显示。遇到可能重复的文本后，按原顺序暂存它及后续帧；文本一旦分叉就立即放行。若完成帧确认是带工具调用的完全重复，文本块在消息组装和持久化前移除，工具调用、reasoning、usage、replayState 和 finish 原样保留。正常迭代结束但没有 finish 的流、不带工具的最终回答和显式复述请求均原样通过。过滤掉的重复文字仍可从紧邻的上一条原文阅读。
 
-对绕过流式入口的历史事件或外部追加，下一步仍通过官方 `agent/pre-step` 接口插入至多一次纠偏提醒。Client 的 `conversation.chat.node` 包装继续把这类残留重复放进默认收起的 `<details>`，作为兼容兜底。两种兜底都不修改冻结请求、不重试响应、不修改工具参数。
+对于历史事件或外部追加的重复文本，下一步仍通过官方 `agent/pre-step` 接口插入至多一次纠偏提醒。含 `wait_goal` 的末步可能直接结束回合，因此流式过滤和历史重放都会保留这一条人工操作说明。投影状态版本为 3，旧缓存由宿主按日志重建。
 
-用户直接要求复述的常见中文和英文表述会跳过当前 Turn 的流式去重、纠偏和折叠；复杂或间接表达没有语义分类保证。最终答案无条件保留。
+用户直接要求复述的常见中文和英文表述会跳过当前 Turn 的流式去重和纠偏。复杂或间接表达没有语义分类保证。最终答案无条件保留。
 
 ## 文件
 
 - [Host 注册及纠偏](index.js)
 - [重复判定](policy.js)
-- [Client 包装器](client.js)
+- [旧 Client 包装器](client.js) 仅供离线回归测试
 - [行为测试](tests/progress.test.js)、[流式发送前去重](tests/stream.test.js)及[边界测试](tests/boundaries.test.js)
 - [Client 生命周期回归](tests/client-lifecycle.test.js)
 - [隔离 GUI 诊断](scripts/dsh-diagnostic.mjs)及[本地回归](tests/diagnostic.test.js)
@@ -35,9 +35,7 @@ Host projection 从持久会话事件检测同一 Turn 中相同的中间进度�
 
 通过 Harness 的 `plugin_manager.install_bundle` 安装此目录，不能用 shell 直接改 profile。若需要停用，使用插件管理器禁用 `@local/dsh-progress-guard`；卸载不会改写已有会话。
 
-Client 产物是直接可加载的 module-loader JavaScript，不需要额外构建。已安装包的 Host 源码变化要按插件管理器返回的重启要求处理；Client 的新代文件也必须用实时 Slot 和运行态验证，不能只靠源码或安装成功推断生效。
-
-Client 在插槽声明出现后订阅条目变化，等待官方 `assistant-step` 就绪；每个声明生命周期只注册一次包装器。包装器获胜后不再因自己触发的通知注销或重建，避免 keyed winner 隐藏原条目时形成微任务循环。启动时序与真实页面验收见 [实施验证](docs/verification.md)。
+已安装包的 Host 源码变化要按插件管理器返回的重启要求处理。1.2.0 清单不再声明 `dsh.client` 或导出 `./client`。升级验收时检查 Host 激活，并确认 `conversation.chat.node` 的 `assistant-step` 仍由官方界面负责。旧包装器及其生命周期测试保留作历史回归，不进入运行时。
 
 ## 验证
 

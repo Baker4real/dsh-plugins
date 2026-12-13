@@ -49,7 +49,7 @@ export const desktopManifest = {
   ],
 };
 export const runtimeManifest = {
-  id: 'Runtime', description: 'Read-only Host activation, Client graph and project-validation status. Config schema absence is separate from plugin activation.',
+  id: 'LocalRuntime', description: 'Read-only Host activation, Client graph and project-validation status. Config schema absence is separate from plugin activation.',
   methods: [
     method('status', 'Read exact managed row activation and Config schema status without dumping configs, plus graph revision and optional Session presence.', object({ packageName, sessionId: field('string', 'Optional exact Session id; this query does not restore or open history.', { maxLength: 128 }), offset: paging.offset, limit: paging.limit })),
     method('checks', 'Read the latest automatic project check; this method never runs checks or changes state.', object({})),

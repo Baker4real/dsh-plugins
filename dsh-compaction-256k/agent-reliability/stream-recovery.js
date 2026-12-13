@@ -5,7 +5,7 @@
  * provider's own retryPolicy.
  */
 
-const TRUNCATED_SSE_JSON_PATTERN = /^Error reading response: malformed (?:server-sent event|newline-delimited) JSON\.?$/i;
+const TRUNCATED_SSE_JSON_PATTERN = /^Error reading response: malformed (?:server-sent event|newline-delimited) JSON\.$/;
 
 export function isTruncatedSseJsonFailure(failure) {
   if (!failure || typeof failure !== 'object') return false;

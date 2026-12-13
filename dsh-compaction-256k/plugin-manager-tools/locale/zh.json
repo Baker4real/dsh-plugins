@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "插件清单摘要过滤",
-    "description": "为 plugin_manager 增加按名称过滤和不带 rows 的 bundle 摘要模式。"
+    "description": "用 plugin_list_compact 按名称筛选插件或查看包摘要。安装和启用由官方工具处理，指定本地包会先执行兼容检查。"
   }
 }

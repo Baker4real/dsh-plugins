@@ -11,15 +11,16 @@ tags: [dsh, inspect, source, validation, retro]
 
 ## 调用入口
 
-已有插件的局部调整先读 [小改动指引](plugin-small-change.md)。`dsh_inspect` 默认返回精简目录，再以 `contract` 读取一个 Provider 方法的 schema、以 `query` 执行它；目录和查询都有输出预算。下列 Provider 也可通过 `cordis_inspect_query` 调用，均保持只读。`dsh_page` 是独立 Agent 工具：`inspect` 只读，`reload` 等待新文档，`click` 使用该次检查的完整页面身份与元素令牌，并验证预期状态。后两者有副作用，只在当前授权范围内调用。
+已有插件的局部调整先读[小改动指引](plugin-small-change.md)。`dsh_inspect` 默认返回精简目录，再以 `contract` 读取一个 Provider 方法的 schema、以 `query` 执行它。官方 `cordis_inspect` 通过 `query` 参数调用已注册的只读 Provider。`dsh_page` 的 `inspect` 只读，`reload` 等待新文档，`click` 使用该次检查的完整页面身份与元素令牌并验证预期状态。后两者只在当前授权范围内调用。
 
 | 平台 / Provider.方法 | 输入与用途 |
 |---|---|
-| Host / `Runtime.status` | `packageName` 精确包名。分别返回 Host `enabled`、`fiberPhase`、Config schema 状态、`configSchemas[].packageDir` 和 Client graph revision；`pageTool.available` 表示当前 Agent 在重启或重载后能否解析到 `dsh_page`。可用 `offset`、`limit` 分页。原始 `Config.listConfigs` 目录行没有 `packageDir`；`dsh_inspect` 对不超过 5 行的结果补上它，entry 默认省略 schema，要 schema 时传 `includeSchema: true`。 |
-| Client / `Runtime.status` | `packageName`；可选 `slot`、`entryKey`、`sessionId`。不传 `slot` 时 `slot` 为 null，`registrations` 按 registrant 或 id 前缀匹配。失败红点与压缩余量使用短 id，另以已加载模块、准确槽名和 id 联合识别，保留原 registrant。传了 `slot` 才返回该槽获胜者；未激活的占用不算获胜。`renderErrors` 另列当前会话的 RenderBoundary 上报，含 boundaryId、scope、session/tab、message、componentStack、observedAt；最多 20 条，恢复或卸载时清除。 |
+| Host / `Runtime.getVersion` | 官方提供，返回当前 DSH 运行版本。 |
+| Host / `LocalRuntime.status` | `packageName` 精确包名。分别返回 Host `enabled`、`fiberPhase`、Config schema 状态、`configSchemas[].packageDir` 和 Client graph revision。`pageTool.available` 表示当前 Agent 在重启或重载后能否解析到 `dsh_page`。可用 `offset`、`limit` 分页。原始 `Config.listConfigs` 目录行没有 `packageDir`，`dsh_inspect` 对不超过 5 行的结果补上它，entry 默认省略 schema，要 schema 时传 `includeSchema: true`。 |
+| Client / `Runtime.status` | 按 `packageName` 查模块与 `registrations`，按 `slot` 和 `entryKey` 查获胜者。压缩后的 registrant 或短 id 可能无法按包名匹配，去掉包名再按键核对。另用 `sessionId` 查询当前会话的 RenderBoundary，上限 20 条。 |
 | Client / `Desktop.inspectElement` | `selector` 必须唯一且可见。返回真实 rect、上/中/下 CSS 点、DPR、`elementFromPoint` 命中归属、白名单计算样式和标题栏/Popover 状态；`paint.color`、`paint.backgroundColor` 为目标实际计算颜色，SVG 目标另带 `paint.fill`。不返回 DOM 正文。 |
 | Host / `Desktop.hitTest` | `handle`、`x`、`y`、`devicePixelRatio`。仅接受 Host 父进程（Desktop 主进程）拥有的 HWND；将 selector 点换算为物理客户区坐标，使用 `ClientToScreen` 与带 1 秒上限的 `WM_NCHITTEST`；不激活窗口或发送输入。 |
-| Host / `Runtime.checks` | 空对象；只读最近一次自动校验的阶段、源文件指纹和报告路径，本查询不触发校验。 |
+| Host / `LocalRuntime.checks` | 空对象。只读最近一次自动校验的阶段、源文件指纹和报告路径，本查询不触发校验。 |
 | Host / `Inspect.providers` | `offset`、`limit`、可选 `platform`。仅返回 Provider 用途和方法名称。 |
 | Host / `Inspect.provider` | `platform`、`provider`、`method`、可选 `maxBytes`。返回一个已发现方法的完整输入/输出 schema。 |
 | Host / `Deployment.preflight` | `packageName`、`sourceDirectory`，可选 `installedDirectory`、`files`、`summary`、`maxBytes`。`summary: true` 保留身份关系、版本、差异计数、模块归属和重启判定，不输出路径、散列和插件行。默认明细，Provider 预算默认 10000 字节；不执行安装或替换。 |
@@ -32,7 +33,7 @@ tags: [dsh, inspect, source, validation, retro]
 | Host / `SourceNav.files` | `packageName`、相对 `directory`、`offset`、`limit`。分页列出实际目录。 |
 | Host / `SourceNav.search` | `packageName`、相对 `file`、字面 `needle`；可选 `contextChars`、`maxMatches`、`offset`。按匹配位置截取片段，支持压缩单行代码的深处命中；继续读取使用 `nextOffset`。 |
 
-默认 `cordis_inspect_list` 也投影为有界 Provider 目录：保留方法名称，完整 schema 通过 `Inspect.provider` 按需读取，续页使用 `dsh_inspect` 的 `offset`。`cordis_inspect_compact` 同样按字节预算分页，Slot 结果为平铺节点，精确 `input.root` 过滤无关子树。
+精简目录用 `dsh_inspect` 的 `offset` 续页。需要完整 schema 时用 `Inspect.provider`。`cordis_inspect_compact` 也按字节预算分页，Slot 结果为平铺节点，精确 `input.root` 过滤无关子树。
 
 Inspect 合同缓存按 Agent 隔离，最多保留 30 秒，并随 Client graph 或 Provider 目录代际变化而失效；`refresh: true` 可立即重新读取。未知 Service 在目录预检中返回固定错误，不发起无意义的 Client 精确查询。`maxBytes` 默认 6000，范围 800–16000，以格式化 JSON 的 UTF-8 字节计算，并保留传输包装余量。省略和续页均有明确标记；不足以容纳一个完整方法时返回预算错误，不静默截断签名。
 
@@ -62,7 +63,7 @@ Inspect 合同缓存按 Agent 隔离，最多保留 30 秒，并随 Client graph
 
 ## 只读替换规划边界
 
-`Deployment.preflight` 在安装前读取真实目录、清单与入口文件，`patchId` 不作热更新依据。对已核验的 `@deepseek-ai/dsh-hmr` 版本 `0.2.2-rc.1`、`0.2.2-rc.2`、`0.2.2-rc.3`、`0.2.2-rc.5`，使用其 `loadedUrls`、`hasEsmCache` 和明确只读的 `planReplacement`；只规划安装包内已加载模块，不调用 `stopPlanned`、`reconcileProfile`、evict 或安装动作。版本/能力/缓存/规划证据不足时返回 `unknown`。结果不覆盖包迁移、后续激活成败或页面验收；每次实际变更仍读 `application`/`nextStep`。
+`Deployment.preflight` 在安装前读取真实目录、清单与入口文件，`patchId` 不作热更新依据。对已核验的 `@deepseek-ai/dsh-hmr` 版本（含 `0.3.0-rc.1`，完整清单见 [deployment.js](../devtools/deployment.js)），使用其 `loadedUrls`、`hasEsmCache` 和只读的 `planReplacement`。只规划安装包内已加载模块，不调用 `stopPlanned`、`reconcileProfile`、evict 或安装动作。版本、能力、缓存或规划证据不足时返回 `unknown`。结果不覆盖包迁移、后续激活成败或页面验收。每次实际变更仍读 `application`/`nextStep`。
 
 ## Desktop DOM 与原生命中
 
@@ -76,7 +77,7 @@ Inspect 查询始终保持只读。Client `Desktop.inspectElement` 是未绑定�
 
 Config 的 `status: absent` 仅表示插件没有声明 Config schema。它不表示插件未安装或未运行。Host 行的 `fiberPhase: active`、Client module graph 中存在条目、Client 实际加载版本与 Slot 获胜者是不同事实，需要分别核对。Client 超时或未连接属于未完成的页面验收，不能用 Host 检查通过代替。
 
-`Runtime.checks` 是当前 Host 进程内的最近记录；重启后返回 `status: not-run` 属于尚未触发，不是失败，也不能代表新进程已通过交付校验。历史验收保存在独立证据中，不能用旧记录替代当前检查。GUI 地址随启动变化，使用会话提供的当前 URL，不固定端口或保存授权 URL。`dsh_page` 接受 http(s) 和已识别的本机 Desktop 页面地址。HTTP 后端地址与 Desktop renderer 地址可能不同；2026-11-10 实测 renderer 为 `dsh-app://app/`。直接 `Page.inspect` 的 mismatch 只报告安全 origin/path，不返回不匹配会话 id。目标会话未在该页打开时仍拒绝刷新；诊断响应不代表页面验收通过。
+`LocalRuntime.checks` 是当前 Host 进程内的最近记录。重启后返回 `status: not-run` 表示尚未触发。历史验收保存在独立证据中，不能用旧记录替代当前检查。GUI 地址随启动变化，使用会话提供的当前 URL，不固定端口或保存授权 URL。`dsh_page` 接受 http(s) 和已识别的本机 Desktop 页面地址。HTTP 后端地址与 Desktop renderer 地址可能不同，renderer 可为 `dsh-app://app/`。直接 `Page.inspect` 的 mismatch 只报告安全 origin/path，不返回不匹配会话 id。目标会话未在该页打开时仍拒绝刷新，诊断响应不代表页面验收通过。
 
 只读 Runtime 输出不包含插件完整配置、用户消息或凭据。任意模块加载异常仍只映射为固定错误码；RenderBoundary 主动上报的 message/componentStack 是单独的有界诊断内容，最多分别保留 2000/8000 字符，不读取 DOM 正文；常见 JS 类型错误保留原文，其他 message 只返回固定脱敏说明，componentStack 省略源码位置，并对常见 token、API key、Bearer、Cookie 与密钥形状做脱敏。页面验收可用 `expectNoRenderErrors: true` 要求当前会话的该集合为空。
 
@@ -103,9 +104,9 @@ Config 的 `status: absent` 仅表示插件没有声明 Config schema。它不�
 
 结束时必须等待进程树退出和 CDP 端口释放，身份不符直接失败。`status: "ready"` 仅证明隔离实例离开加载页且 renderer 存活，不代表正式客户端界面已回读。临时目录含隔离运行时生成的本地凭据；工具不自动删除，需另行取得精确目标的清理授权。
 
-开发工具会在 Agent 安装或重新启用进度插件前执行相同校验，包括 `set_plugin` 启用单行和 `set_bundle` 启用整包；禁用不触发。成功后仍需页面运行态验收。源码写入与安装动作归属于发起它的顶层 Agent，独立只读审查不承担另一个 Agent 的页面检查。交付时复核源码指纹和实际 Client 版本；源码在检查中变化、Host 测试失败、Client 未连接或未挂载时均不能通过。失败只给当前 Turn 一次纠偏机会，继续失败则终止该次交付，避免无限续步。
+开发工具在安装或重新启用进度插件前执行相同校验，支持绝对路径、`link:` 和 `file:`，也包括 `set_plugin` 启用单行和 `set_bundle` 启用整包。禁用不触发。项目内 `write`、`edit` 及 `apply_patch` 的源码变更归属于发起它的顶层 Agent，补丁覆盖移动两端。远端执行和独立的 `goal-wait` 另验。交付时复核源码指纹和实际 Client 版本。源码在检查中变化、Host 测试失败、Client 未连接或未挂载时均不能通过。失败只给当前 Turn 一次纠偏机会，继续失败则终止该次交付，避免无限续步。
 
-CLI 与 Client 验收分开：安装前允许 Client 标记为 deferred；交付前必须确认进度插件实际获胜、没有已记录的模块或 Slot 错误，且加载的 revision 与 Host 广告相同。已通过且源码未变的 CLI 结果可以复用，Client 仍每次复查。检查进程有输出和时间上限；Windows 取消或超时会清理其自有进程树。
+安装前允许 Client 标记为 deferred。交付前检查进度 Host 实际激活、官方 `ui-chat` 的模块代次和有效注册，以及模块、Slot 和当前会话的渲染错误。已通过且源码未变的 CLI 结果可以复用，Client 仍每次复查。检查进程有输出和时间上限。Windows 取消或超时会清理其自有进程树。
 
 ## retro 解析修复
 
@@ -121,4 +122,4 @@ CLI 与 Client 验收分开：安装前允许 Client 标记为 deferred；交付
 
 ## 回滚
 
-通过插件管理器停用或移除 `@local/dsh-devtools` 可撤销诊断 Provider 和自动检查，不改历史消息。进度插件的展示及纠偏独立存在，停用开发工具不会停用它。retro 的更新有独立的受管事务记录与备份；回退同样走 skill 更新器，不手工覆盖 active 根或台账。
+通过插件管理器停用或移除 `@local/dsh-devtools` 可撤销诊断 Provider 和自动检查，不改历史消息。进度过滤在独立 Host 插件中运行，聊天展示由官方负责。retro 的回退走 skill 更新器。

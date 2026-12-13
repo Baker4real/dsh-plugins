@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 import ConfigurableThresholdCompactionEngine from "../index.js";
 import { BasicCompactionEngine } from "@deepseek-ai/dsh-compaction-basic";
 import { Context } from "@deepseek-ai/cordis";
+import { PersistedSessionDataService } from "@deepseek-ai/dsh-session-data-persisted";
+import { SessionStore } from "@deepseek-ai/dsh-session-store";
+import ProjectionRegistry from "@deepseek-ai/dsh-session-projection";
+
+const services = new Context();
+await services.plugin(PersistedSessionDataService);
+await services.plugin(SessionStore);
+await services.plugin(ProjectionRegistry);
+test.after(() => services.fiber.dispose());
 
 function fixture(contextWindow, totalTokens, config = {}, EngineClass = ConfigurableThresholdCompactionEngine) {
   const measurement = {
@@ -19,6 +28,7 @@ function fixture(contextWindow, totalTokens, config = {}, EngineClass = Configur
   };
   const ctx = {
     reflect: { provide: () => {} },
+    sessionProjections: services.sessionProjections,
     tokenMeter: { measure: () => measurement },
     llm: { resolveModelInfo: async () => ({ context: { contextWindow } }) },
     get: () => undefined,
@@ -190,12 +200,14 @@ test("the installed engine admits a model switch using its adapter default outpu
   for (const explicit of [false, true]) {
     const hooks = new Map();
     const { ctx, agent } = fixture(1_048_576, 1_000);
+    // The pre-step route inherits an explicit output limit from the last header.
+    delete agent.session.requestHeader().config.maxTokens;
     ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 1_048_576 }, defaultMaxTokens: 65_536 });
     ctx.on = (key, fn) => hooks.set(key, fn);
     new ConfigurableThresholdCompactionEngine(ctx, { thresholdTokens: 131_072,
       ...(explicit ? { retainRatio: 0.16 } : {}),
     });
-    const switching = hooks.get("agent/request")({ agent, signal }, async () => target);
+    const switching = hooks.get("agent/pre-step")({ agent, signal, modelSelection: target }, async () => target);
     if (explicit) await assert.rejects(switching, /retainTokens \(157286\).*131072/);
     else assert.equal(await switching, target);
   }

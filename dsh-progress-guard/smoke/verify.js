@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { LlmAdapter, isAgentLoopRequest } from '@deepseek-ai/dsh-llm';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 
-export const inject = ['agentLoop', 'agentPresets', 'tools', 'llm', 'sessionProjections', 'clientModules'];
-const ROOT = 'D:/agents/run-evidence/retro-all-20261113/live-progress-smoke';
+export const inject = ['agents', 'agentPresets', 'tools', 'llm', 'sessionProjections', 'clientModules'];
+const ROOT = 'D:/agents/run-evidence/dsh-progress-guard';
 const PROGRESS = '已经定位到原始会话中的重复进度，接下来继续核对实际消息流与工具执行，并验证修复不会删除原文或重复执行工具。';
 
 export async function apply(ctx) {
@@ -40,10 +40,11 @@ export async function apply(ctx) {
   let handle;
   const result = {
     status: 'fail', externalModelRequestMade: false, requests: calls, executions, uiVerified: false,
-    clientGraph: ctx.clientModules.graph().entries.find(entry => entry.id === '@local/dsh-progress-guard') ?? null,
+    officialChat: ctx.clientModules.graph().entries.some(entry => entry.id === '@deepseek-ai/dsh-client-ui-chat'),
+    legacyRenderer: ctx.clientModules.graph().entries.some(entry => entry.id === '@local/dsh-progress-guard'),
   };
   try {
-    handle = await ctx.agentLoop.createAgent(ctx, {
+    handle = await ctx.agents.create({
       sessionId: randomUUID(),
       meta: { cwd: fileURLToPath(new URL('../', import.meta.url)), agentPreset: 'cordis' },
       agentOptions: { provider: route, model: 'fixture', maxTokens: 4096 },
@@ -66,7 +67,9 @@ export async function apply(ctx) {
     finally { clearTimeout(timer); }
     const session = handle.agent.session;
     const history = session.deriveMessages();
-    const view = ctx.sessionProjections.snapshot(session, ['progressGuard']).values.progressGuard;
+    const snapshot = ctx.sessionProjections.getProjections(session, ['progressGuard']);
+    if (snapshot.meta.progressGuard?.error !== false || !snapshot.values.progressGuard) throw new Error('Missing or stopped progress projection');
+    const view = snapshot.values.progressGuard;
     const assistants = history.filter(message => message.role === 'assistant');
     result.duplicateCount = Object.keys(view?.duplicates ?? {}).length;
     result.reminderCount = history.filter(message => message.source?.kind === 'progress-guard').length;
@@ -75,7 +78,10 @@ export async function apply(ctx) {
     result.duplicateTextsRemoved = intermediate.slice(1).every(message =>
       !message.content.some(block => block.type === 'text') && message.content.some(block => block.type === 'tool-call'));
     result.finalAnswerPreserved = assistants.at(-1)?.content[0]?.text === 'Smoke verification complete.';
-    result.status = calls.length === 5 && executions.join(',') === '1,2,3,4' && result.duplicateCount === 0 && result.reminderCount === 0 && result.firstTextPreserved && result.duplicateTextsRemoved && result.finalAnswerPreserved && calls.every(call => call.reminderCount === 0) ? 'pass' : 'fail';
+    result.status = result.officialChat && !result.legacyRenderer && assistants.length === 5 && calls.length === 5
+      && executions.join(',') === '1,2,3,4' && result.duplicateCount === 0 && result.reminderCount === 0
+      && result.firstTextPreserved && result.duplicateTextsRemoved && result.finalAnswerPreserved
+      && calls.every(call => call.reminderCount === 0) ? 'pass' : 'fail';
   } catch (error) {
     result.error = error instanceof Error ? error.message : String(error);
   } finally {

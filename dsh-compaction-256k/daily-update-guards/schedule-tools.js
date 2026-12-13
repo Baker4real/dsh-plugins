@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { ToolArgsError, validateJsonSchemaValue } from "@deepseek-ai/dsh-tools";
 
-export const DAILY_UPDATE_SCHEDULE_ID = "schedule-2a8292b0-5876-4d7c-a20a-080f98e18eab";
+const LAUNCHER_ID_SHA256 = "fed4ce1321dd66ce5088427b3a2d2509f7c2cd45f24aea45e464831b1da4c2e9";
+// The current launcher reads the file itself. Never infer write permission from its read-side ID.
+export const PROMPT_FILE_SCHEDULE_ID = "schedule-2a8292b0-5876-4d7c-a20a-080f98e18eab";
 export const CANONICAL_PROMPT_FILE = "D:/agents/projects/统一环境/docs/automation/daily-update-prompt.md";
 export const PROMPT_PREVIEW_CHARS = 80;
 
 const FULL_DESCRIPTION = "Return the original complete result without prompt projection; defaults to false.";
-const PROMPT_FILE_DESCRIPTION = `For update of ${DAILY_UPDATE_SCHEDULE_ID} only: read the new prompt from exactly ${CANONICAL_PROMPT_FILE}. Cannot be combined with prompt or used for another id, path, or action.`;
+const PROMPT_FILE_DESCRIPTION = `For update of legacy task ${PROMPT_FILE_SCHEDULE_ID} only: read the new prompt from exactly ${CANONICAL_PROMPT_FILE}. Cannot be combined with prompt or used for another id, path, or action.`;
 
 export class DailyUpdatePromptFileError extends Error {
   code = "INVALID_DAILY_UPDATE_PROMPT_FILE";
@@ -67,6 +69,7 @@ function compactSchemaNode(node) {
     preview: { type: "string", description: "Single-line bounded prompt preview." },
     canonicalPromptSha256: { type: "string", description: "SHA-256 of the canonical daily-update prompt file; target task only." },
     promptMatchesCanonical: { type: "boolean", description: "Whether promptSha256 equals canonicalPromptSha256; target task only." },
+    promptReferencesCanonical: { type: "boolean", description: "Whether the launcher names the exact canonical path as a separate word." },
   });
   const compact = {
     ...node,
@@ -91,7 +94,7 @@ export function promptPreview(prompt) {
   return `${characters.slice(0, PROMPT_PREVIEW_CHARS - 3).join("")}...`;
 }
 
-async function readCanonical(readPromptFile) {
+export async function readCanonical(readPromptFile = fs.readFile) {
   const value = await readPromptFile(CANONICAL_PROMPT_FILE);
   const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
   const text = bytes.toString("utf8");
@@ -99,8 +102,8 @@ async function readCanonical(readPromptFile) {
 }
 
 function validatePromptFile(args) {
-  if (args.id !== DAILY_UPDATE_SCHEDULE_ID) {
-    throw new DailyUpdatePromptFileError(`promptFile is allowed only for schedule id ${DAILY_UPDATE_SCHEDULE_ID}.`);
+  if (args.id !== PROMPT_FILE_SCHEDULE_ID) {
+    throw new DailyUpdatePromptFileError(`promptFile is allowed only for schedule id ${PROMPT_FILE_SCHEDULE_ID}.`);
   }
   if (args.action !== "update") {
     throw new DailyUpdatePromptFileError("promptFile is allowed only for schedule_edit action update.");
@@ -113,7 +116,7 @@ function validatePromptFile(args) {
   }
 }
 
-async function projectResult(result, full, loadCanonical) {
+export async function projectScheduleResult(result, { full, edit, loadCanonical = readCanonical, launcherIdSha256 = LAUNCHER_ID_SHA256 }) {
   if (full || typeof result !== "object" || result === null || Array.isArray(result) || typeof result.prompt !== "string") return result;
   const { prompt, ...rest } = result;
   const promptSha256 = sha256(prompt);
@@ -123,22 +126,25 @@ async function projectResult(result, full, loadCanonical) {
     promptBytes: Buffer.byteLength(prompt, "utf8"),
     preview: promptPreview(prompt),
   };
-  if (result.id === DAILY_UPDATE_SCHEDULE_ID) {
+  const compareCanonical = edit ? result.id === PROMPT_FILE_SCHEDULE_ID
+    : typeof result.id === "string" && sha256(result.id) === launcherIdSha256;
+  if (compareCanonical) {
     const canonical = await loadCanonical();
     projected.canonicalPromptSha256 = canonical.sha256;
     projected.promptMatchesCanonical = promptSha256 === canonical.sha256;
+    if (!edit) projected.promptReferencesCanonical = prompt.split(/\s+/u).includes(CANONICAL_PROMPT_FILE);
   }
   return projected;
 }
 
-function createScheduleTool(original, { edit = false, readPromptFile = readFile } = {}) {
+function createScheduleTool(original, { edit = false, readPromptFile = fs.readFile, launcherIdSha256 } = {}) {
   const forwardedFields = edit ? ["full", "promptFile"] : ["full"];
   const extension = edit
-    ? " promptFile can load the designated daily-update prompt from its canonical file."
-    : "";
+    ? " Only the designated legacy task supports promptFile. Never replace the active launcher's file reference with the file contents."
+    : " The active daily launcher includes canonicalPromptSha256, promptReferencesCanonical (path present) and promptMatchesCanonical (full text equality). A launcher can reference the file without matching its contents.";
   const definition = {
     ...original,
-    description: `${original.description} By default, a returned task prompt is replaced by promptSha256, promptBytes, and a short preview; the daily-update task also includes canonicalPromptSha256 and promptMatchesCanonical. Set full: true for the original complete result.${extension}`,
+    description: `${original.description} By default, a returned task prompt is replaced by promptSha256, promptBytes, and a short preview. Set full: true for the original complete result.${extension}`,
     parameters: extendedParameters(original, edit),
     output: {
       ...original.output,
@@ -160,11 +166,11 @@ function createScheduleTool(original, { edit = false, readPromptFile = readFile 
         validatePromptFile(args);
         forwarded.prompt = (await loadCanonical()).text;
       }
-      if (edit && args.full !== true && args.id === DAILY_UPDATE_SCHEDULE_ID && args.action === "update") {
+      if (edit && args.full !== true && args.id === PROMPT_FILE_SCHEDULE_ID && args.action === "update") {
         await loadCanonical();
       }
       const result = await original.execute(forwarded, exec);
-      return projectResult(result, args.full === true, loadCanonical);
+      return projectScheduleResult(result, { full: args.full === true, edit, loadCanonical, launcherIdSha256 });
     },
   };
   if (original.presentCall !== undefined) definition.presentCall = (args) => {

@@ -11,7 +11,7 @@ test('streams alone suppress pending repairs once per agent and defer to committ
   const makeAgent = () => ({ id: 'same-id', session: {}, steer: message => repairs.push(message) });
   let agent = makeAgent(), state;
   host.provide('agents', { get: () => agent });
-  host.provide('sessionProjections', { register: async definition => {
+  host.provide('sessionData', { register: async definition => {
     state = definition.init();
     return { stateOf: () => state };
   } });

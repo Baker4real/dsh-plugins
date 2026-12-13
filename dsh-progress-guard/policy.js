@@ -22,7 +22,8 @@ export function foldProgress(state, event) {
   const message = event.data.message;
   const content = message.content;
   const text = content.filter(block => block.type === 'text').map(block => block.text).join('\n').trim();
-  const intermediate = content.some(block => block.type === 'tool-call');
+  const intermediate = content.some(block => block.type === 'tool-call')
+    && !content.some(block => block.type === 'tool-call' && block.name === 'wait_goal');
   // Short acknowledgements and structured output are not progress reports.
   if (!intermediate || content.some(block => !['text', 'reasoning', 'tool-call'].includes(block.type))) {
     return { ...state, lastHash: '', lastText: '', originalId: '', originalSeq: -1, repeated: false };
@@ -58,9 +59,11 @@ export async function* filterRepeatedProgressStream(stream, previousText, onDrop
       if (textBlocks === 0) textBlocks = 1;
       text = chunk.block.text;
       if (!previousText.startsWith(text.trimEnd())) candidate = false;
-    } else if (chunk.type === 'block-end' && chunk.block?.type === 'tool-call') hasTool = true;
-    else if (chunk.type === 'block-end' && !['text', 'reasoning'].includes(chunk.block?.type)) candidate = false;
-    else if (chunk.type === 'tool-call-delta') hasTool = true;
+    } else if (chunk.type === 'tool-call-delta' || (chunk.type === 'block-end' && chunk.block?.type === 'tool-call')) {
+      hasTool = true;
+      // A successful wait ends this turn without a subsequent final reply.
+      if ((chunk.type === 'tool-call-delta' ? chunk.name : chunk.block.name) === 'wait_goal') candidate = false;
+    } else if (chunk.type === 'block-end' && !['text', 'reasoning'].includes(chunk.block?.type)) candidate = false;
     if (textBlocks > 1) candidate = false;
     // Only a text frame can be dropped. Keep subsequent chunks in order until the decision.
     if (!buffered.length && !textBlocks && chunk.type !== 'text-delta') {

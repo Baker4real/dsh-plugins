@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const name = "dsh-gpt-image-playground";
@@ -159,7 +159,7 @@ function inventory(actual, expected, area) {
   requireOk(keys.size === expected.length && expected.every(key => keys.has(key)), `${area} inventory mismatch`);
 }
 
-export async function verify(dir, origin, review) {
+async function verifyDisk(dir, review) {
   physical(dir);
   const disk = files(dir);
   const pkg = manifest(dir);
@@ -185,7 +185,12 @@ export async function verify(dir, origin, review) {
   runtime["package.json"] = hash(JSON.stringify(pkg));
   requireOk(fingerprint(runtime) === review?.output, "unreviewed adapter runtime or client");
   const app = join(dir, "vendor-app");
-  const { entry, ui } = await inspectAssets(key => regular(join(app, key)), record.web, record.assets);
+  const { entry, ui, results } = await inspectAssets(key => regular(join(app, key)), record.web, record.assets);
+  return { adapter: record.adapter, web: record.web, commit: record.commit, entry, ui, assets: results };
+}
+
+export async function verify(dir, origin, review) {
+  const { assets, ...release } = await verifyDisk(dir, review);
   const live = origin !== undefined;
   if (live) {
     requireOk(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin) && Number(origin.split(":").at(-1)) <= 65535, "expected local DSH origin");
@@ -197,11 +202,90 @@ export async function verify(dir, origin, review) {
     const body = await get("/settings");
     let settings;
     try { settings = JSON.parse(body.toString()); } catch { throw new Error("invalid DSH settings response"); }
-    requireOk(settings.pluginVersion === record.adapter && settings.appRoute === route + "/app" && settings.proxyRoute === route + "/proxy", "DSH adapter route mismatch");
-    await verifyAssets(key => get("/app/" + key), record.web, record.assets);
+    requireOk(settings.pluginVersion === release.adapter && settings.appRoute === route + "/app" && settings.proxyRoute === route + "/proxy", "DSH adapter route mismatch");
+    await verifyAssets(key => get("/app/" + key), release.web, assets);
   }
-  return { ok: true, adapter: record.adapter, web: record.web, commit: record.commit, files: assets.length,
-    entry, ui, live, verified: live ? ["disk", "routes", "served-assets"] : ["disk"] };
+  return { ok: true, ...release, files: Object.keys(assets).length, live, verified: live ? ["disk", "routes", "served-assets"] : ["disk"] };
+}
+
+// This function is shipped verbatim. Its only inputs come from verifyDisk and
+// the fixed workbench route, never from the caller of the Inspect method.
+function registerClient({ id, route, adapter, assets }) {
+  async function query(method, input = {}, context) {
+    if (method !== "verify" || !input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) {
+      throw new Error("invalid workbench query");
+    }
+    const pending = Object.entries(assets);
+    const result = { ok: false, route: false, total: pending.length, verified: 0, mismatches: 0, httpErrors: 0 };
+    const signal = AbortSignal.any([context.signal, AbortSignal.timeout(7500)]);
+    async function get(path) {
+      const response = await fetch(route + path, {
+        mode: "same-origin", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal,
+      }).catch(() => null);
+      if (response?.status === 200) return response;
+      result.httpErrors++;
+    }
+    const metadata = await get("/settings");
+    if (!metadata) return result;
+    // Inspect forwards thrown messages. A JSON parse error can contain response text.
+    const settings = await metadata.json().catch(() => null);
+    result.route = settings?.pluginVersion === adapter && settings.appRoute === route + "/app" && settings.proxyRoute === route + "/proxy";
+    if (!result.route) return result;
+    async function check() {
+      while (pending.length && !signal.aborted) {
+        const [key, expected] = pending.pop();
+        const response = await get("/app/" + key);
+        if (!response) continue;
+        const digest = await crypto.subtle.digest("SHA-256", await response.arrayBuffer());
+        const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+        if (hex === expected) result.verified++; else result.mismatches++;
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, check));
+    result.ok = !signal.aborted && result.total > 0 && result.verified === result.total;
+    return result;
+  }
+
+  window.__ModuleLoader__.load({
+    id,
+    factory() {
+      return { inject: ["cordisInspect"], apply(ctx) {
+        ctx.effect(() => ctx.cordisInspect.register({
+          manifest: { id: "WorkbenchAssets", description: "Verify the staged workbench on this Client.", methods: [{
+            name: "verify", description: "Compare adapter routes and static asset digests.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            outputSchema: { description: "Pass flag, route match and aggregate counts only." },
+          }] },
+          query,
+        }), "workbench release verification");
+      } };
+    },
+  });
+}
+
+export async function desktopFixture(dir, dsh, out, review) {
+  const version = typeof dsh === "string" && /^(\d+\.\d+\.\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(dsh);
+  requireOk(version && !version[2]?.split(".").some(part => /^0\d+$/.test(part)), "expected exact DSH version");
+  stable(version[1]);
+  requireOk(isAbsolute(out) && (process.platform !== "win32" || /^D:[\\/]/i.test(out)), "expected absolute D: fixture directory");
+  const { assets, ...release } = await verifyDisk(dir, review);
+  const target = resolve(out);
+  physical(dirname(target));
+  const subpath = relative(dir, target);
+  requireOk(isAbsolute(subpath) || subpath.startsWith(".." + sep) || subpath === "..", "expected separate fixture directory");
+  mkdirSync(target);
+  const id = "@local/dsh-workbench-verification";
+  const manifest = {
+    name: id, description: "Temporary read-only workbench asset check", version: "1.0.0", private: true,
+    type: "module", engines: { dsh }, exports: { ".": "./index.js", "./client": "./client.js" },
+    dsh: { bundle: { patch: "./cordis.patch.yml" }, client: { platform: "web", immediately: true } },
+  };
+  const put = (file, data) => writeFileSync(join(target, file), data, { flag: "wx" });
+  put("index.js", "export function apply() {}\n");
+  put("client.js", `(${registerClient})(${JSON.stringify({ id, route, adapter: release.adapter, assets })});\n`);
+  put("cordis.patch.yml", `- insert:\n    - id: workbench-verification\n      name: '${id}'\n`);
+  put("package.json", JSON.stringify(manifest, null, 2) + "\n");
+  return { ...release, target, packageName: id, files: Object.keys(assets).length, live: false };
 }
 
 // Drop only the reviewed frame decorator. Keep the persistent panel, dock,
@@ -271,7 +355,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   let result;
   if (action === "stage" && args.length === 5) result = await stage(...args);
   else if (action === "verify" && [1, 2].includes(args.length)) result = await verify(...args);
+  else if (action === "fixture" && args.length === 3) result = await desktopFixture(...args);
   else if (action === "plan" && [2, 3].includes(args.length)) result = plan(...args);
-  else throw new Error("plan ACTIVE WEB_LATEST [NPM_LATEST] | stage ACTIVE RAW_ADAPTER SOURCE VERIFIED_COMMIT NEW_DIR | verify DIR [DSH_ORIGIN]");
+  else throw new Error("plan ACTIVE WEB_LATEST [NPM_LATEST] | stage ACTIVE RAW_ADAPTER SOURCE VERIFIED_COMMIT NEW_DIR | verify DIR [DSH_ORIGIN] | fixture DIR DSH_VERSION NEW_DIR");
   console.log(JSON.stringify(result));
 }

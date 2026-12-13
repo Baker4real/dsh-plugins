@@ -14,7 +14,9 @@ Agent 先向用户说清剩余的一个人工动作，再读取当前目标，�
 
 这是显式能力：模型需要选择 `wait_goal`。本包不会根据回复中的“等你”“请确认”等文字猜测授权，也不替换官方 `get_goal` / `update_goal`。
 
-等待操作会出现在登记等待的回合底部，使用「仅最终回复」折叠时仍可见。查看较早的等待回合时可加载历史。提示随该会话下发，只包含回合号和动作正文，等待恢复或失效后撤下。
+等待操作显示在登记回合的官方 `conversation.chat.turnTail` 插槽。提示投影只包含回合号和动作正文，等待恢复或失效后撤下。动作正文与末条回复相同时只额外显示等待标签。
+
+选择「仅最终回复」且过程已折叠时，独立聊天节点 `local-goal-wait-reply` 显示已完成回合末步中随 `wait_goal` 发出的纯文字。它读取官方 `usePresentation` 与 `turnProcess.open`，因此手动展开或等待下次输入才折叠时，原回复仍在原位置显示一次。历史回合折叠后仍能看到该文字。末步含其他工具时不补显示，不展示推理或工具参数。
 
 ## 激活契约
 
@@ -79,9 +81,7 @@ Agent 先向用户说清剩余的一个人工动作，再读取当前目标，�
 
 按安装返回的 `application / nextStep` 判断生效，再检查 Config 激活、工具 schema 与中英文 metadata。本机 patch 只允许登记的专用目录；源码默认空 allowlist 与本机显式启用配置是两个不同层次。需要变更时通过受支持的插件配置方式设置 `receiptRoots`。禁用/移除本 bundle 不清除原目标或会话日志，也不恢复已 disarm 的目标。后续明确恢复仍使用官方目标服务。维护时保留源码目录供本地链接引用。
 
-本包运行时不修改官方 ASAR；本机 Chat 最终回复补丁由 `D:/Codex/tools/dsh-maint/local-patches.json` 独立登记，并通过统一检查覆盖源码和生产 bundle。
-
-当前只读 Config Inspector 对 Zod StandardSchema 的投影显示 `status: unsupported`；这不影响 Cordis 运行时配置校验与已激活的插件。本机 patch 中的专用 `receiptRoots` 仍已启用。此限制仅涉及 schema 展示，不扩展官方 Inspector 或添加兼容层。
+1.2.0 使用官方回合尾部插槽与独立的 `conversation.chat.node` 注册项，无需修改官方 ASAR 或重放旧版 Chat 补丁。安装后用 Host 状态和 Client 的两个插槽注册分别确认两端激活。
 
 ## 统一检查
 
@@ -95,11 +95,9 @@ Agent 先向用户说清剩余的一个人工动作，再读取当前目标，�
 
 检查覆盖 distribution closure、patch/locale/icon、所有 JS 语法、当前工具 schema compiler、官方 AgentLoop + native tool pipeline、预先启动并冻结 nonce 的生产者原子成功回执、官方 Goal/Session/round driver、官方 JSONL 写入重开，以及人工/子代理权限、nonce 重放拒绝、单次恢复、revision 漂移、重载卸载、checkpoint 竞态、回执超时去重和输入边界。模型边界使用本地确定性 adapter，未向外部模型发送请求。测试写入自身 `D:/Codex/evidence/dsh-goal-wait-20261110/`，不使用现有 profile 数据。
 
-检查默认桌面安装时，先从本机补丁清单读取 `chat-final-reply-visibility` 的定义。宿主版本及 `app.asar` 的 SHA-256 与登记匹配后，再运行 `local-chat-patch-tests`，验证原回复折叠行为与 `data-chat-final-response` 标记。登记缺失、补丁待重放或归档漂移会使检查失败。
+`official-chat-slot` 检查同版本 Chat 的源码、生产 bundle、插槽作用域和回合标记。`official-chat-slot-tests` 运行官方 `turn-process`、`turn-tail` 和分组定义，并用 desktop profile 自带的 React 静态渲染本包的实际 Client 入口，核验等待文字、`data-chat-final-response` 标记、无文字和无关工具等情况。静态渲染使用 profile 依赖，真实浏览器使用宿主 React，桌面可见性仍需另行核实。
 
-`--dsh-root` 或 `DSH_GOAL_WAIT_DSH_ROOT` 指向其他宿主时，检查报告 `localChatPatch: not-checked`。显式设置 `DSH_GOAL_WAIT_CHAT_PACKAGE` 指向待验的 `@deepseek-ai/dsh-client-ui-chat` 包目录时，运行同一组能力测试，报告 `localChatPatch: explicit-package`。
-
-使用 `0.2.2-rc.5` 的「仅最终回复」时，即使过程折叠了原回复，也能在回合底部看到待办。展开过程或使用保留原回复的 ASAR 补丁时，原回复可与待办同时显示。
+`--dsh-root` 或 `DSH_GOAL_WAIT_DSH_ROOT` 指向其他宿主时仍会运行相同检查。可用 `DSH_GOAL_WAIT_CHAT_PACKAGE` 显式选择同版本的 Chat 包目录。缺少源码、发布包或挂载点会使检查失败。
 
 ### 显式跨包安装器联调
 
@@ -113,4 +111,4 @@ Agent 先向用户说清剩余的一个人工动作，再读取当前目标，�
 
 已通过的完整跨包与进程证据位于 `D:/Codex/evidence/dsh-goal-wait-20261110/cross-installer-a21abcf4-253f-40ab-ae0f-aba90156d976/`；原 fixture、Explorer worker 与重开 fixture 的实际 exit code 均为 0，launcher 和 observer 同样退出。`cross-cleanup.json` 另核对了此前失败调试 fixture 也无存活进程。1.0.1 的 Config/fresh-entry 与 early-human 修复之后仅重跑相关回归并做真实激活，未重复该跨包测试。
 
-Host 兼容范围为官方 `@deepseek-ai/*` 0.2.2-rc.1、0.2.2-rc.2、0.2.2-rc.3 和 0.2.2-rc.5。`engines.dsh` 和宿主包 peer 明确列出这四个版本。运行时导入的宿主包（`@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-tools`、`zod`）必须写进 `peerDependencies`：DSH 只替链接安装的插件解析声明过的宿主包（rc.1 起即如此），未声明的回落到普通 Node 解析。本包此前没有声明，2026-11-14 在 rc.3 上发现无法加载，补上声明后已在真实客户端确认激活；rc.1、rc.2 上是否真实加载过没有记录。check 静态核对 peer 与运行时导入一致，测试用的解析钩子也只替运行时模块路由声明过的宿主包；Harness 的真实解析仍以客户端激活为准。0.2.2-rc.1 公开 manifest 中部分 `.d.ts` 导出实际缺失，因此开发依据当前 Inspect 契约及已安装 JS，并用真实官方 runtime 验证。更换宿主版本后先重新运行 check。
+1.2.0 的 `engines.dsh` 和 DSH peer 限定为 `0.3.0-rc.1`。检查会核对运行时导入的 `@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-tools` 和 `zod` 是否声明为 peer。测试使用官方 `dsh-session-data-persisted`、`dsh-session-store` 和 `dsh-tool-registry-native`，通过 `ctx.tools.getAll()` 和 `projectToolSchema()` 验证当前原生工具。更换宿主版本后重新运行 check。

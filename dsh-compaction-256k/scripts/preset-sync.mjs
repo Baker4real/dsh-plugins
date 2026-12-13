@@ -33,7 +33,7 @@ function readThreshold() {
     return group?.config?.find((row) => row.id === "compaction-basic")?.config?.thresholdTokens;
   });
   if (!values.every((value) => value === values[0])) {
-    throw new Error("expected the same thresholdTokens in all four presets");
+    throw new Error("expected the same thresholdTokens in all shipped presets");
   }
   return values[0];
 }

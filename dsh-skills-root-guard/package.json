@@ -1,9 +1,11 @@
 {
   "name": "@local/dsh-skills-root-guard",
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "engines": { "dsh": "0.3.0-rc.1" },
+  "peerDependencies": { "@deepseek-ai/dsh-fs-patch": "0.3.0-rc.1" },
   "private": true,
   "type": "module",
-  "description": "Guard the active skills root and route native ASAR searches to Host source readers.",
+  "description": "Guard writes and patches to the active skills root and direct ASAR searches to available readers.",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -12,7 +14,7 @@
   "files": ["index.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
   "scripts": {
     "test": "node --test tests/asar-search-guard.test.js",
-    "check": "node --check index.js && node --check tests/asar-search-guard.test.js && node --test tests/*.test.js"
+    "check": "node --check index.js && node --check tests/asar-search-guard.test.js && node --check tests/apply-patch.integration.js && node --test tests/*.test.js"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" }

@@ -67,7 +67,7 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
   // repeat of the same paid request. Never store messages or share a cooldown.
   deferred = new WeakMap();
 
-  static inject = ["llm", "tokenMeter", "sessions"];
+  // Inherit BasicCompactionEngine.inject, including its answered-route projection.
   static Config = z.object({
     ...BasicCompactionEngine.Config.dict,
     thresholdTokens: z.number().step(1).min(1),

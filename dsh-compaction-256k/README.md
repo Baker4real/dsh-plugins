@@ -6,7 +6,7 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 ---
 # DSH Compaction 256K
 
-这是 DeepSeek Harness desktop profile 的本地插件项目，包含四个 Agent 预设共用的可配置阈值压缩引擎、`Preset.listEntries` 与 `Source.searchFile` 只读 Provider、紧凑版 `cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的 `plugin_manager` 实现。包名保留 `256k` 以维持现有安装身份，默认阈值仍为 262,144 tokens。
+本地插件适配 DeepSeek Harness Desktop 0.3.0-rc.1。五个官方 Agent 预设共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
 
 `Source.searchFile` 通过 Host 文件 API 检索当前 DSH 源码根内的单个文件，因此可读取 `app.asar` 内路径；路径逃逸、超过 2 MiB 的文件和超过 100 条返回行均被拒绝或限界。
 
@@ -16,9 +16,9 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 
 **当前会话**：点击输入框下方的「压缩剩余」。直接输入正整数会选中「自定义」，右侧显示换算后的 tokens。点「保存」后显示「本会话 128K」等字样；即使数值与全局相同也能固定。选「跟随全局」并保存只清除本会话的独立设置。「取消」或 Esc 放弃草稿。新会话按自己的 ID 取值，不继承其他会话的独立设置。
 
-**全局默认**：在 **插件 → 已安装插件 → 可配置阈值自动压缩** 修改全局值，「恢复默认」恢复 256K，不清除单独设置。1K = 1,024 tokens。两个入口均由 `context-meter/` 提供，两个包都要启用。首次升级后完整退出并重开 DSH，使已缓存的引擎和设置代码换代。
+在 **插件 → 已安装插件 → 可配置阈值自动压缩** 修改全局值。「恢复默认」恢复 256K，保留单独设置。1K = 1,024 tokens。两个入口均由 `context-meter/` 提供，两个包都要启用。升级后按管理器的 `application` 和 `nextStep` 处理重载，再用新会话核对引擎和余量。
 
-新版引擎在下一次压力检查时读取已保存的值，四个预设采用相同的优先级，不改变模型的上下文窗口。余量旁显示设定值，百分比按较低的有效预算估算；模型受限时悬停可查看预计触发点。尚无用量时只显示阈值。降低阈值不会立即执行手动压缩。
+引擎在下一次压力检查时读取已保存的值，五个预设采用相同的优先级，不改变模型的上下文窗口。余量旁显示设定值，百分比按较低的有效预算估算。模型受限时悬停可查看预计触发点。尚无用量时只显示阈值。降低阈值不会立即执行手动压缩。
 
 `thresholdTokens` 只增加一个绝对 token 上限，实际普通压力触发点取它与官方触发点的较小值：
 
@@ -53,13 +53,13 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens))
 
 ## 同步官方预设
 
-宿主整棵替换预设，因此保留可直接安装的完整 YAML，维护差异集中在 `presets/overlay.mjs`。`node scripts/preset-sync.mjs check` 离线校验四个预设的上游指纹和往返生成结果；`node scripts/preset-sync.mjs check --resources <Desktop resources>` 从已安装的 Web 包读取官方版本和四个源文件再作比对。两者均不修改 profile。
+宿主整棵替换预设，因此保留可直接安装的完整 YAML，维护差异集中在 `presets/overlay.mjs`。`node scripts/preset-sync.mjs check` 离线校验五个预设的上游指纹和往返生成结果。`node scripts/preset-sync.mjs check --resources <Desktop resources>` 从已安装的 Web 包读取官方版本和五个源文件再作比对。两者均不修改 profile。
 
-升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，审阅后再更新工作区补丁。不把标准输出重定向到输入补丁本身。四处回退值保持一致；未知的新增预设或未核对的上游改动会阻止生成。
+升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，审阅后再更新工作区补丁。不把标准输出重定向到输入补丁本身。五处回退值保持一致，未知的新增预设或未核对的上游改动会阻止生成。引擎继承官方依赖和会话事务，但绝对上限与退避仍需适配官方内部 `compactPressure` 路径，因此版本固定到已验证的预发布版。升级时复测真实宿主的步骤事件、模型切换和公开服务。
 
 ## 压缩余量 UI
 
-`context-meter/` 是独立 bundle。`compactionSettings` 第 3 版检查点保存会话 ID、预设名、路由、`request/header` 的输出上限和匹配的 `request/context` 窗口。旧检查点按宿主协议从日志重放，恢复时按当前设置重算。Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，在会话空闲时也可使用 Host 传来的模型上限刷新余量。窗口未知或预算无效时只显示阈值，关闭自动压缩时不显示。用量来自 `contextPressure`，达到阈值时显示 0%。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
+`context-meter/` 是独立 bundle。`compactionSettings` 第 4 版检查点保存会话 ID、当前预设、路由、`request/header` 的输出上限和匹配的 `request/context` 窗口。`agent-preset/selected` 会更新创建时的预设，旧检查点按宿主协议从日志重放。Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，在会话空闲时也可使用 Host 传来的模型上限刷新余量。窗口未知或预算无效时只显示阈值，关闭自动压缩或预设没有本地引擎时不显示。用量来自 `contextPressure`，达到触发点时显示 0%。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
 
 ## 每日更新工具守卫
 
@@ -73,7 +73,7 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens))
 
 通过 `plugin_manager` 安装项目根目录，提供压缩引擎、Inspect 和清单工具；需要余量 UI 时再单独安装 `context-meter/`。已有会话何时换用新配置见 `D:/Codex/.codex/docs/agent-guidance/host-runbook/dsh-compaction.md`「先确定作用域」；验收必须包含新会话。不要直接编辑 profile 的 `package.json` 或 `cordis.patch.yml`。
 
-本项目提供的 `plugin_manager` 在安装项目根、`context-meter/` 或 `daily-update-guards/`，以及重新启用相应 bundle 或插件行之前，自动执行本地检查：确认工具注册时捕获的宿主版本与磁盘版本一致，核对实际宿主包、本地测试包和精确版本 pin，再使用 bundled Node/pnpm 执行现有 `check`。失败时管理调用不执行，成功结果含 `localValidation`。`agent-reliability/` 不在这组预检内，按其[独立检查](agent-reliability/README.md#使用与验证)验收；关闭、卸载和其他包不受预检阻挡。
+`standard`、`ptc`、`cordis` 在官方 `plugin_manager` 旁增加 `plugin_list_compact`。通过 Agent 工具安装项目根、`context-meter/` 或 `daily-update-guards/`，或重新启用相应 bundle 或插件行时，`tools/execute` 中间件会核对运行中和磁盘上的宿主版本、测试依赖以及精确版本 pin，再用 bundled Node/pnpm 执行 `check`。检查失败会阻止调用，检查通过后原样返回官方工具的审批和操作结果。`agent-reliability/` 按其[独立检查](agent-reliability/README.md#使用与验证)验收。关闭、卸载和其他包不受预检阻挡。
 
 升级前先运行下面的独立检查，避免先卸载旧包后才发现检查失败。官方 GUI 直接切换、手工操作和 linked 源码改动不经过本项目的 Agent 工具，也先运行此入口；linked 安装下 bundle 自己的 `cordis.patch.yml` 不在宿主的配置监听里，改了不会重新协调，要等一次 `plugin_manager` 操作或重启 DSH 才生效。检查只证明该时点的源码和运行时，线上验收仍按下节进行。
 
@@ -112,19 +112,19 @@ DSH 内使用现有 Host `Source.searchFile`。Codex 未暴露该 Provider 时�
 
 ## 紧凑 Inspect
 
-`cordis` 预设注册只读工具 `cordis_inspect_compact`，支持 `Service.listService` 和 `Slots.listSubTree`。指定服务或 Slot 根只会缩小范围，仍只返回方法名或扁平导航字段。查单个方法契约用 `Inspect.method`，查完整 props 和 occupants 用 `cordis_inspect_query`。其他 Provider 会明确拒绝。若单行就超过预算，增大 `maxBytes` 后从原 `offset` 重试。
+`cordis` 预设注册只读工具 `cordis_inspect_compact`，支持 `Service.listService` 和 `Slots.listSubTree`。指定服务或 Slot 根只会缩小范围，仍只返回方法名或扁平导航字段。查单个方法契约用 `Inspect.method`，查完整 props 和 occupants 用 `cordis_inspect` 的 `query`。其他 Provider 会明确拒绝。若单行就超过预算，增大 `maxBytes` 后从原 `offset` 重试。
 
 两套查询入口共用 [DevTools 的分页与投影实现](../dsh-progress-guard/devtools/inspect-core.js)，各包独立分发。改动源文件后从仓库根运行 `node scripts/sync-inspect.mjs --write` 更新本包副本，`node scripts/check-source.mjs` 会检查两者一致性。
 
 ## 验证
 
 - 完整门禁：使用 DSH bundled Node 24+ 运行 `pnpm run check`，覆盖主 bundle、`context-meter/`、`daily-update-guards/`、`smoke/` 的语法和全部测试。仓库 CI 的 `compaction-tests` job 在 windows-latest 用普通 Node 24 跑 `tests/`；`local-bundle-check` 的 5 个测试需要 DSH 自带的 Node 和 pnpm，在普通 Node 下标为跳过。`daily-update-guards/tests/` 的原生预检要调用本机的 `D:/Codex/.codex/scripts/Invoke-CheckedPowerShell.ps1`，不进 CI。这两部分只有本地完整门禁会跑。
-- 运行态：Host `Preset.listEntries` 按 `name: @local/dsh-compaction-256k` 查四个预设的引擎和回退值。Host `Config.listConfigs` 按 `name: @local/dsh-compaction-256k/settings` 查配置入口，由此取得 `packageDir` 供根包 `Deployment.preflight` 的 `installedDirectory` 使用。根包只在预设内挂载，直接查根包 Config 可能为空。页面注册看 `conversation.composer.dock` 和 `plugins.bundle.config`，不等于控件已可见。
+- Host `Preset.listEntries` 按 `name: @local/dsh-compaction-256k` 查五个预设的引擎和回退值。Host `Config.listConfigs` 按 `name: @local/dsh-compaction-256k/settings` 查配置入口，由此取得 `packageDir` 供根包 `Deployment.preflight` 的 `installedDirectory` 使用。根包只在预设内挂载，直接查根包 Config 可能为空。页面注册看 `conversation.composer.dock` 和 `plugins.bundle.config`，再单独验证控件可见性。
 - 查询 Client API：先用 `Inspect.method` 预查，`Service.listService` 的精确参数是 `service`。当前版本的 `configForms` 可能不在目录中，直接按 `SourceNav` 查 `@deepseek-ai/dsh-client-ui-settings` 的 `src/client/config-form-types.ts`，配置槽归属由 `SourceNav.slot` 定位。不要把包级槽的 `form` 当成必传参数。
 - 混载检查：`node --test tests/threshold-acceptance.test.js` 用上一版预算模块的导出面加载两个入口，并对比余量、会话作用域及弹窗证据。此检查随已有测试运行；遇到 `restart-required` 仍须重启后验证真实运行代次。
-- 会话投影：`node scripts/dsh-desktop.mjs projections [--since <ISO 时间>] [--limit 1..50]` 只读 `$DSH_HOME`（默认 `~/.dsh`）下的会话缓存。第 3 版不缓存阈值，确认当前设定应核对页面 `data-compaction-configured`、作用域及实际会话。会话日志是多帧 zstd，读取用支持多帧的工具。
+- `node scripts/dsh-desktop.mjs projections [--since <ISO 时间>] [--limit 1..50]` 只读 `$DSH_HOME`（默认 `~/.dsh`）下的会话缓存。第 4 版不缓存阈值，确认当前设定应核对页面 `data-compaction-configured`、作用域及实际会话。会话日志是多帧 zstd，读取用支持多帧的工具。
 - 新会话：安装 `smoke/` 下的一次性 bundle，读取 `D:/agents/run-evidence/dsh-compaction-256k/smoke-result.json`，然后移除 smoke bundle。结果覆盖 Host 引擎、真实 `compactionSettings` 投影，以及紧凑 Inspect 相对原工具的字符缩减；任一失败都不能验收。
-- Retro Host 回归：`smoke/retro/` 是无模型请求的一次性 fixture，验证原生技能目录、完整正文→重复短回执→显式重载、原生定义身份及命令预检正负控制，结果写入 `D:/agents/run-evidence/retro-improvements/20261111/host-smoke.json`。通过 `plugin_manager` 安装后读取结果，再移除 fixture。旧 Host 仍缓存旧模块时保留 `pending-runtime-reload`；须在新 Host 重跑，不以包文件或 applied 状态代替运行代次。fixture 是一次性验收工具，省略库存 locale 和图标。
+- Retro Host 回归：`smoke/retro/` 新建独立 Agent，不向模型发请求。验证原生技能目录、完整正文→重复短回执→显式重载、原生定义身份及命令预检正负控制，结果写入 `D:/agents/run-evidence/dsh-compaction-256k/retro-smoke.json`。通过 `plugin_manager` 安装后读取结果，再移除 fixture。只有本次 `status: pass` 表示通过。fixture 是一次性验收工具，省略库存 locale 和图标。
 - 真实 UI：Desktop 用 `Page.inspect` 确认实际 origin/path，再在同一会话用 `dsh_page` 分别查 `button[data-compaction-configured][data-compaction-scope]` 和已打开的 `dialog[open] [data-compaction-editor=session]`。有授权的浏览器测试页通过已连接的本机代理运行 `node smoke/ui-smoke.mjs <origin/path> --scope global --thresholdK 256`，需唯一页面、已有用量且余量可见。打开弹窗后加 `--dialog` 检查模式、数值、按钮同排。脚本只读，不打开页面或记录聊天内容。仅布局通过不证明写入：在隔离会话保存自定义值，重载后用 `--scope session --thresholdK <值>` 回读，再确认另一个会话未变，最后恢复原设置。
 
 完整维护步骤见 `D:/Codex/.codex/docs/agent-guidance/host-runbook/dsh-compaction.md`。

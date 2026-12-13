@@ -1,6 +1,11 @@
 const assert = require('node:assert/strict')
 const React = require('react')
-const {create,act} = require('react-test-renderer')
+const {create} = require('react-test-renderer')
+const {act} = React
+const {renderToStaticMarkup} = require('react-dom/server')
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+assert.match(React.version, /^19\.3\./, 'Exercise the Desktop React 19.3 runtime')
+assert.equal(require('react-dom').version, React.version)
 const { execFileSync } = require('node:child_process')
 const { resolve } = require('node:path')
 const api = require(process.argv[2])
@@ -19,6 +24,11 @@ function component(){
   return api.InlineSubmit ? React.createElement(api.InlineSubmit.Provider,{value:api.createInlineSubmit(ctx,owner,()=>true)},element):element
 }
 async function run(){
+  const renderGate = value => renderToStaticMarkup(api.renderNode({
+    type:'text', content:'Continue', enableWhen:{field:'layout',op:'eq',value},
+  }, 0, undefined, 0, answers))
+  assert.match(renderGate('B'), / inert=""/)
+  assert.doesNotMatch(renderGate('A'), / inert=""/)
   let view, accept
   const button=()=>view.root.findByType('button').props
   const text=()=>JSON.stringify(view.toJSON())
@@ -34,9 +44,19 @@ async function run(){
   assert.match(submission, /confirm-layout/)
   assert.deepEqual(JSON.parse(submission.split('组件数据: ')[1]), {type:'submit',answers:{layout:'A',navigation:'B'},total:2,answered:2})
   const renderer = resolve(__dirname, '../../dsh-genui-choices/tests/choices.mjs')
-  execFileSync(process.execPath, [renderer, '--portable', '--submission', submission], {stdio: 'inherit'})
+  const packets = []
+  for (const lang of ['en', 'zh']) {
+    await act(async () => { api.setLocale(lang) })
+    for (const channel of ['inline', 'panel']) {
+      const packet = data => api.t('action.' + channel, {action:'select',payload:api.t('action.payload',{json:JSON.stringify(data)})})
+      packets.push({lang, single:packet({question:'Style?',selected:['A'],mode:'single'}),
+        grouped:packet({type:'submit',answers:{layout:'A',navigation:'B'},total:2,answered:2})})
+    }
+  }
+  const args = [renderer, '--submission', submission, '--templates', JSON.stringify(packets)]
+  execFileSync(process.execPath, [...args, '--portable'], {stdio: 'inherit'})
   if (process.argv.includes('--desktop')) {
-    execFileSync(process.execPath, [renderer, '--desktop', '--submission', submission], {stdio: 'inherit'})
+    execFileSync(process.execPath, [...args, '--desktop'], {stdio: 'inherit'})
   }
   assert.equal(button().disabled,true)
   assert.match(text(),/正在发送/)

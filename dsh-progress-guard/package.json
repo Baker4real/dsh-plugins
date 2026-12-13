@@ -1,12 +1,11 @@
 {
   "name": "@local/dsh-progress-guard",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Prevent repeated progress updates and fold identical intermediate replies while preserving the original messages and tools.",
+  "description": "Suppress repeated progress in the Host stream and leave chat presentation to DSH.",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -14,16 +13,12 @@
   "scripts": {
     "check": "node scripts/check.mjs"
   },
+  "engines": { "dsh": "0.3.0-rc.1" },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.1",
     "zod": "^4.4.3"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-chat"]
-    }
+    "bundle": { "patch": "./cordis.patch.yml" }
   }
 }

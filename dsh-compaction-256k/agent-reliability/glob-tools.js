@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import {
-  buildGlobCommand, parseGlobArgs, runRipgrep, toWorkdirRelative,
+  buildGlobCommand, parseGlobArgs, runRipgrep, SearchError, toWorkdirRelative,
   RAW_OUTPUT_MAX_BYTES, SEARCH_GRACE_MS, SEARCH_STDERR_MAX_BYTES,
 } from '@deepseek-ai/dsh-tool-fs-search';
 
@@ -25,7 +25,14 @@ export async function recoverExplicitGitGlob(ctx, exec, result, nativeGlob) {
   const argv = buildGlobCommand({ pattern: input.pattern }).filter(arg => arg !== '--glob=!**/.git' && arg !== '--glob=!**/.git/**');
   const searchContext = { subprocess: ctx.subprocess, workingDirectory: { ensure: async () => searchRoot } };
   const run = await runRipgrep(searchContext, exec, 'glob', argv, RAW_OUTPUT_MAX_BYTES, SEARCH_GRACE_MS, SEARCH_STDERR_MAX_BYTES);
-  const value = { ...result.value, paths: run.noMatches ? [] : run.stdout.split('\n').filter(Boolean).map(path => toWorkdirRelative(resolve(searchRoot, path), workdir)) };
+  const paths = run.stdout.split('\n').filter(Boolean).map(path => toWorkdirRelative(resolve(searchRoot, path), workdir));
+  // runRipgrep returns the exit status. The native classifier is not exported.
+  const value = { ...result.value, paths };
+  if (run.exitCode !== 0 && run.exitCode !== 1) {
+    if (/error parsing glob/i.test(run.stderr)) throw new SearchError(`glob pattern rejected by ripgrep: ${run.stderr}`, 'SEARCH_INVALID_PATTERN');
+    if (run.exitCode !== 2 || !paths.length) throw new SearchError(`glob search failed (exit ${run.exitCode}): ${run.stderr}`, 'SEARCH_FAILED');
+    value.incomplete = run.stderr;
+  }
   const meta = nativeGlob.output.presentationMeta?.(exec.arguments, value);
   return { ...result, value, content: nativeGlob.output.render(exec.arguments, value), ...(meta === undefined ? {} : { meta }) };
 }

@@ -1,10 +1,10 @@
 {
   "name": "@local/dsh-genui-choices",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "Show selected GenUI answers in chat without changing the original message.",
-  "engines": { "dsh": "0.2.2-rc.5" },
+  "engines": { "dsh": "0.2.2-rc.5 || 0.3.0-rc.1" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -12,7 +12,7 @@
     "./icon": "./icon.svg"
   },
   "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md", "tests/*.mjs"],
-  "scripts": { "check": "node --check client.js && node --check index.js && node tests/choices.mjs" },
+  "scripts": { "check": "node --check client.js && node --check index.js && node tests/choices.mjs --desktop" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

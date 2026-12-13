@@ -1,16 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import ToolsService from '@deepseek-ai/dsh-tools';
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
+import { hostServices } from './host-services.js';
 import { registerToolGuards } from '../tool-guards.js';
 import { registerAgentScopes } from '../agent-scopes.js';
 
 test('tool guards alone count only denials and stop enriching glob after a definition change or unload', async t => {
-  const host = new Context();
-  t.after(() => host.fiber.dispose());
-  await host.plugin(SystemPrompt, {});
-  await host.plugin(ToolsService, {});
+  const host = await hostServices(t);
   const scope = new Context();
   t.after(() => scope.fiber.dispose());
   const agent = { id: 'tools', ctx: scope };
@@ -33,7 +29,7 @@ test('tool guards alone count only denials and stop enriching glob after a defin
   const exec = { name: 'glob', arguments: { pattern: '.git/config' }, agent };
   const result = { value: { paths: [] }, content: [] };
   const accept = { kind: 'accept' };
-  const project = () => host.waterfall('tools/post-execute', exec, result, () => accept);
+  const project = () => host.waterfall('tools/post-execute', { ...exec, definition: glob }, result, () => accept);
   assert.match((await project()).content[0].text, /worktree/);
   const original = glob;
   glob = { ...original };

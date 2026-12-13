@@ -74,6 +74,13 @@ test('different text and a final answer are never truncated', async () => {
   }
 });
 
+test('wait_goal concludes the turn and keeps its human instructions even when repeated verbatim', async () => {
+  const input = chunks();
+  input.find(frame => frame.type === 'tool-call-delta').name = 'wait_goal';
+  input.find(frame => frame.block?.type === 'tool-call').block.name = 'wait_goal';
+  assert.deepEqual(await collect(filterRepeatedProgressStream(input, PROGRESS)), input);
+});
+
 test('an interrupted stream without finish fails open with every original chunk', async () => {
   const input = chunks().slice(0, -1);
   const output = await collect(filterRepeatedProgressStream(input, PROGRESS));
