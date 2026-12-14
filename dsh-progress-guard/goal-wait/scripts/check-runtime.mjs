@@ -107,6 +107,7 @@ function main() {
     assert.equal(manifest.dsh.client.platform, 'web');
     assert.equal(manifest.dsh.client.immediately, true);
     assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-chat'));
+    assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-primitives'));
     assert.equal(manifest.dependencies, undefined, 'Reuse Host packages; no package installation is needed.');
     files = new Set(manifest.files.flatMap(expand));
     for (const required of ['index.js', 'state.js', 'receipt.js', 'cordis.patch.yml', 'README.md', 'icon.svg', 'locale/en.json', 'locale/zh.json', 'scripts/check.mjs', 'scripts/check-runtime.mjs', 'scripts/chat-slot-gate.mjs', 'scripts/runtime-loader.mjs', 'tests/host.js', 'tests/chat-client.js', ...chatTests.map(file => `tests/${file}`)]) assert.ok(files.has(required), `Missing resource: ${required}`);

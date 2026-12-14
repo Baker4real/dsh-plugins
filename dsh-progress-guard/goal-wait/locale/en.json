@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Goal human-action wait",
-    "description": "Pause automatic goal rounds for a human action. Folded replies retain formatting and combine repeated prompts. Resume once on a human reply, an exact phrase or a verified receipt."
+    "description": "Pause automatic goal rounds for a human action. Folded replies retain formatting and a waiting badge. Expand repeated instructions as needed. Resume once on a human reply, an exact phrase or a verified receipt."
   }
 }

@@ -12,6 +12,23 @@ import { SessionStore } from "@deepseek-ai/dsh-session-store";
 import ProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import { createCompactionSettingsProjection } from "../context-meter/index.js";
 
+// Opaque component identities at the portable slot boundary. The desktop
+// check resolves these against the installed client bundle with React.
+const controls = ["Button", "Input", "Modal", "Tooltip", "StateDot", "Pill", "SegmentedControl",
+  "SettingsForm", "SettingsValueField", "IconEditOutlineRegular"];
+const desktop = process.versions.electron && process.env.DSH_CHECK_RESOURCES
+  ? await import('../../dsh-progress-guard/goal-wait/tests/chat-client.js') : null;
+const ui = desktop ? desktop.loadPrimitives()
+  : Object.fromEntries(controls.map(name => [name, Symbol(name)]));
+for (const name of controls) assert.ok(ui[name], `Shared Client control missing: ${name}`);
+function clientRequire(react) {
+  return name => {
+    if (name === 'react') return react;
+    assert.equal(name, '@deepseek-ai/dsh-client-ui-primitives/client');
+    return ui;
+  };
+}
+
 function fixture(config = { thresholdTokens: 262_144 }) {
   const ctx = {
     get: () => undefined,
@@ -120,10 +137,13 @@ test("Host prices each request and the dock displays it without any timeline dep
   const sessionKey = "a".repeat(64);
   const source = await readFile(new URL("../context-meter/client.js", import.meta.url), "utf8");
   const loader = { load(entry) {
-    entry.factory(() => ({
-      createElement: (tag, props, ...children) => typeof tag === "function" ? tag(props) : { ...props, children },
+    entry.factory(clientRequire({
+      createElement: (tag, props, ...children) => typeof tag === "function" && !controls.some(key => tag === ui[key])
+        ? tag({ ...props, children }) : { tag, ...props, children },
       useSyncExternalStore: (_, read) => read(),
-      useState: initial => [initial, value => { opened = value; }],
+      useState: initial => [initial === false ? opened ?? false : initial, value => { if (initial === false) opened = value; }],
+      useId: () => "dock-id",
+      useRef: current => ({ current }),
     })).apply({
       configForms: { get(id) {
         assert.equal(id, "compaction-threshold");
@@ -145,26 +165,30 @@ test("Host prices each request and the dock displays it without any timeline dep
   state = def.apply(state, header);
   const context = { type: "request/context", data: { provider: "deepseek", model: "k3", contextWindow: 262_144 } };
   state = def.apply(state, context);
-  const render = (definition = def, patch = {}, projectedTokens = 131_072) => {
+  const dockProps = { useMobile: () => false };
+  const dock = (definition = def, patch = {}, projectedTokens = 131_072) => {
     const settings = definition.wire.viewSchema.parse(definition.wire.view(state));
-    return component({ t: (key, args) => labels[key].replace(/\{(\w+)\}/g, (_, name) => args[name]), useProjection(key) {
+    return component({ ...dockProps, t: (key, args) => labels[key].replace(/\{(\w+)\}/g, (_, name) => args[name]), useProjection(key) {
       assert.ok(["compactionSettings", "contextPressure"].includes(key));
       return key === "compactionSettings" ? { ...settings, sessionKey, ...patch } : { projectedTokens, contextWindow: 262_144 };
     } });
   };
+  const button = view => view.children.find(child => child?.tag === ui.Tooltip).children[0];
+  const render = (...args) => button(dock(...args));
   assert.equal(def.wire.view(state).effectiveThresholdTokens, 131_072);
   assert.equal(render()["data-compaction-remaining"], 0);
   assert.equal(render()["data-compaction-state"], "reached");
   assert.match(render().children.at(-1), /已达阈值/);
   assert.match(render(def, {}, 131_071).children.at(-1), /<1%/);
   assert.match(render(def, { compacting: true }, 90_000).children.at(-1), /正在压缩/);
+  assert.ok(render(def, { compacting: true }, 90_000).children.some(child => child?.tag === ui.StateDot && child.state === 'ongoing'));
   assert.match(render(def, { failure: "502" }).children.at(-1), /压缩失败.*502/);
   const waiting = render(def, { failure: "502", retryAt: 145_000 });
   assert.match(waiting.children.at(-1), /等待重试.*502/);
-  assert.match(waiting.title, /13,928/);
+  assert.match(waiting['aria-description'], /13,928/);
   assert.equal(render(def, { failure: "502", retryAt: 145_000 }, 145_000)["data-compaction-state"], "retry-ready");
   assert.equal(render(def, { failure: "502", retryAt: 145_000 }, 99_000)["data-compaction-state"], "normal");
-  assert.match(render(def, { failure: "502" }, 99_000).title, /上次压缩失败.*502/);
+  assert.match(render(def, { failure: "502" }, 99_000)['aria-description'], /上次压缩失败.*502/);
   assert.equal(render()["data-compaction-budget"], "host");
   assert.equal(def.apply(state, context), state);
   state = def.apply(state, requestHeader());
@@ -172,10 +196,20 @@ test("Host prices each request and the dock displays it without any timeline dep
   assert.equal(render()["data-compaction-remaining"], 33);
   assert.equal(render()["data-compaction-configured"], 466_944);
   assert.equal(render().children.at(-1), "压缩剩余 33% · 阈值 456K");
+  assert.equal(render().tag, ui.Button);
+  assert.equal(render()['aria-expanded'], false);
   render().onClick();
   assert.equal(opened, true);
   assert.equal(render()["aria-haspopup"], "dialog");
-  assert.match(render().title, /456K.*192K/);
+  assert.match(render()['aria-description'], /456K.*192K/);
+  assert.equal(render()['aria-expanded'], true);
+  const dialog = dock().children.find(child => child?.tag === ui.Modal);
+  assert.equal(dialog.open, true);
+  assert.equal(dialog.title, '本会话压缩阈值');
+  assert.equal(dialog.closeLabel, '关闭');
+  assert.equal(dialog.footer.children.at(-1).form, dialog.children[0].id);
+  dialog.onClose();
+  assert.equal(render()['aria-expanded'], false);
   snapshot = { status: "ready", value: { thresholdK: 160 } };
   assert.equal(render().children.at(-1), "压缩剩余 20% · 阈值 160K");
   snapshot = { status: "ready", value: { thresholdK: 160, sessionThresholds: { [sessionKey]: 128 } } };
@@ -194,26 +228,51 @@ test("Host prices each request and the dock displays it without any timeline dep
   assert.equal(render()["data-compaction-threshold"], undefined);
   assert.equal(render()["data-compaction-remaining"], undefined);
   // An older Host may still be serving v1 while the new Client has already loaded.
-  const legacy = component({ t: key => key, useProjection: key => ({
+  const trigger = props => button(component({ ...dockProps, ...props }));
+  const legacy = trigger({ t: key => key, useProjection: key => ({
     contextPressure: { projectedTokens: 131_072, contextWindow: 262_144 },
     compactionSettings: { auto: true, thresholdTokens: 466_944, thresholdRatio: 0.8, headroomTokens: 65_536 },
     contextTimeline: { maxOutputTokens: 65_536 },
   })[key] });
   assert.equal(legacy?.["data-compaction-remaining"], 0);
   assert.equal(legacy["data-compaction-budget"], "legacy");
-  const withoutTimeline = component({ t: key => key, useProjection: key => ({
+  const withoutTimeline = trigger({ t: key => key, useProjection: key => ({
     contextPressure: { pressureTokens: 100_000, contextWindow: 1_048_576 },
     compactionSettings: { auto: true, thresholdTokens: 466_944, thresholdRatio: 0.8, headroomTokens: 65_536 },
   })[key] });
   assert.equal(withoutTimeline?.["data-compaction-threshold"], 466_944);
-  const meter = component({ t: (key, args) => key === "threshold" ? args.threshold : key, useProjection: key =>
+  const meter = trigger({ t: (key, args) => key === "threshold" ? args.threshold : key, useProjection: key =>
     key === "compactionSettings" ? { auto: true, effectiveThresholdTokens: 262_144 } : { projectedTokens: 1 } });
-  assert.equal(meter.title, "256K");
-  const unknown = component({ t: (key, args) => labels[key].replace(/\{(\w+)\}/g, (_, name) => args[name]),
+  assert.equal(meter['aria-description'], "256K");
+  const unknown = trigger({ t: (key, args) => labels[key].replace(/\{(\w+)\}/g, (_, name) => args[name]),
     useProjection: key => key === "compactionSettings" ? { auto: true, thresholdTokens: 262_144,
       effectiveThresholdTokens: null, presetThresholdTokens: 262_144 } : undefined });
   assert.equal(unknown.children.at(-1), "阈值 256K");
   assert.equal(unknown["data-compaction-remaining"], undefined);
+});
+
+if (desktop) test('installed SettingsForm renders the global threshold, reset and read-only guards', async () => {
+  const source = await readFile(new URL('../context-meter/client.js', import.meta.url), 'utf8');
+  let editor;
+  let snapshot = { status: 'ready', value: { thresholdK: 256 }, user: { thresholdK: 256 }, writable: true };
+  const form = { getSnapshot: () => snapshot, subscribe: () => () => {} };
+  const plugin = desktop.loadSlotPlugin(source, '@local/dsh-compaction-context-meter');
+  plugin.apply({
+    configForms: { get: () => form }, effect: start => start(), locale: { register() {} },
+    slots: { inject: (_, bind) => bind(), register: ({ name }, component) => {
+      if (name === 'plugins.bundle.config') editor = component;
+    } },
+  });
+  const render = () => desktop.renderSlot(editor, { t: key => key });
+  const pristine = render();
+  assert.match(pristine, /<input\b(?=[^>]*inputmode="numeric")(?=[^>]*value="256")/i);
+  assert.match(pristine, />reset<\/button>/);
+  assert.match(pristine, /<button\b[^>]*disabled=""[^>]*>save<\/button>/);
+  snapshot = { ...snapshot, writable: false };
+  const locked = render();
+  assert.match(locked, /<input\b[^>]*disabled=""/);
+  assert.match(locked, /role="status">readonly</);
+  assert.match(locked, /<button\b[^>]*disabled=""[^>]*>reset<\/button>/);
 });
 
 test("the session editor stages custom and follow choices, then saves only the selected path", async () => {
@@ -228,10 +287,11 @@ test("the session editor stages custom and follow choices, then saves only the s
   let globalEditor;
   const source = await readFile(new URL("../context-meter/client.js", import.meta.url), "utf8");
   const loader = { load(entry) {
-    entry.factory(() => ({
+    entry.factory(clientRequire({
       createElement: (tag, props, ...children) => ({ tag, ...props, children }),
       useSyncExternalStore: (_, read) => read(),
       useId: () => "threshold",
+      useRef(initial) { return state[index++] ??= { current: initial }; },
       useState(initial) {
         const slot = index++;
         if (!(slot in state)) state[slot] = initial;
@@ -254,33 +314,39 @@ test("the session editor stages custom and follow choices, then saves only the s
   const state = [];
   let index;
   const render = () => { index = 0; return props.tag(settings); };
-  const fields = tree => [tree, ...(tree?.children ?? []).flat(Infinity).flatMap(fields)];
+  const fields = tree => [tree, ...[tree?.footer ?? [], tree?.children ?? []].flat(Infinity).flatMap(fields)];
   const find = predicate => fields(render()).find(predicate);
-  const submit = () => render().onSubmit({ preventDefault() {}, stopPropagation() {} });
-  const mode = value => find(node => node?.type === "radio" && node.value === value);
-  assert.equal(mode("global")?.checked, true);
+  const submit = () => find(node => node?.tag === 'form').onSubmit({ preventDefault() {}, stopPropagation() {} });
+  const mode = () => find(node => node?.tag === ui.SegmentedControl);
+  assert.equal(mode().value, 'global');
+  const modeId = mode().id;
+  assert.ok(find(node => node?.role === 'tabpanel' && node.id === `${modeId}-global-panel` && !node.hidden));
   const gauge = () => find(node => node?.role === "meter");
   assert.equal(gauge()?.["aria-valuenow"], 98_304);
   assert.equal(gauge()["aria-valuemax"], 262_144);
-  find(node => node?.tag === "button" && node.children.includes("512K")).onClick();
-  assert.equal(mode("custom").checked, true);
+  find(node => node?.tag === ui.Pill && node.children.includes("512K")).onClick();
+  assert.equal(mode().value, 'custom');
   assert.equal(gauge()["aria-valuemax"], 393_216, "preview respects the lower model ceiling");
   assert.equal(writes.length, 0);
   settings.usage.status = { state: "waiting", label: "waiting", detail: "retryDetail" };
   assert.ok(fields(render()).includes("retryDetail"));
   saved.value.thresholdK = 192;
   assert.equal(find(node => node?.["data-compaction-input"] !== undefined).disabled, true);
-  assert.equal(mode("global").disabled, true);
-  assert.equal(find(node => node?.tag === "button" && node.children.includes("128K")).disabled, true);
-  find(node => node?.tag === "button" && node.children.includes("reload")).onClick();
+  assert.equal(mode().disabled, true);
+  assert.equal(find(node => node?.tag === ui.Pill && node.children.includes("128K")).disabled, true);
+  find(node => node?.tag === ui.Button && node.children.includes("reload")).onClick();
   assert.equal(find(node => node?.["data-compaction-input"] !== undefined).value, "192");
   saved.value.thresholdK = 256;
-  mode("global").onChange();
+  mode().onChange('global');
   assert.equal(gauge()["aria-valuemax"], 262_144);
-  find(node => node?.tag === "button" && node.children.includes("256K")).onClick();
-  mode("custom").onChange();
-  assert.equal(mode("custom").checked, true);
+  find(node => node?.tag === ui.Pill && node.children.includes("256K")).onClick();
+  mode().onChange('custom');
+  assert.equal(mode().value, 'custom');
   const input = () => find(node => node?.["data-compaction-input"] !== undefined);
+  assert.equal(input().tag, ui.Input);
+  assert.equal(input().icon.tag, ui.IconEditOutlineRegular);
+  assert.equal(input()['data-modal-autofocus'], '');
+  assert.equal(find(node => node?.type === 'submit').tag, ui.Button);
   assert.equal(find(node => node?.type === "submit").disabled, false);
   assert.equal(fields(render()).includes("globalLimit"), false);
   input().onChange({ target: { value: "0" } });
@@ -288,9 +354,9 @@ test("the session editor stages custom and follow choices, then saves only the s
   assert.equal(find(node => node?.type === "submit").disabled, true);
   await submit();
   assert.equal(writes.length, 0);
-  mode("global").onChange();
+  mode().onChange('global');
   input().onChange({ target: { value: "128" } });
-  assert.equal(mode("custom").checked, true);
+  assert.equal(mode().value, 'custom');
   assert.equal(fields(render()).includes("globalLimit"), true);
   assert.equal(input().value, "128");
   assert.ok(fields(render()).includes((131_072).toLocaleString()));
@@ -300,15 +366,53 @@ test("the session editor stages custom and follow choices, then saves only the s
   assert.deepEqual(writes, [[[{ op: "set", path: ["sessionThresholds", key], value: 128 }], 3]]);
   saved.value.sessionThresholds = { [key]: 128 };
   saved.revision++;
-  mode("global").onChange();
+  mode().onChange('global');
   assert.equal(input().value, "256");
   assert.equal(writes.length, 1);
   await submit();
   assert.deepEqual(writes[1], [[{ op: "unset", path: ["sessionThresholds", key] }], 4]);
   input().onChange({ target: { value: "512" } });
-  find(node => node?.tag === "button" && node.children.includes("cancel")).onClick();
+  find(node => node?.tag === ui.Button && node.children.includes("cancel")).onClick();
   assert.equal(closed, 3);
   assert.equal(writes.length, 2);
+  const pending = Promise.withResolvers();
+  form.mutate = ops => { writes.push(ops); return pending.promise; };
+  const active = render();
+  const saving = submit();
+  active.onClose();
+  render().onClose();
+  await submit();
+  assert.equal(writes.length, 3);
+  assert.equal(closed, 3, 'dismissal and repeat submits are blocked during a write');
+  pending.resolve(false);
+  await saving;
+  assert.equal(closed, 3);
+  assert.equal(input().value, '512');
+  assert.ok(find(node => node?.role === 'alert' && node.children.includes('failed')));
+  assert.equal(find(node => node?.type === 'submit').disabled, false);
+
+  state.length = 0;
+  saved.user = { thresholdK: 256 };
+  const global = () => { index = 0; return props.tag(props).children[0]; };
+  const field = () => global().children[0];
+  assert.equal(global().tag, ui.SettingsForm);
+  assert.equal(field().tag, ui.SettingsValueField);
+  field().onEdit('');
+  assert.equal(global().state.invalid, true);
+  await global().onSave();
+  assert.equal(writes.length, 3, 'empty text cannot clear a threshold');
+  field().onEdit('320');
+  await global().onSave();
+  assert.deepEqual(structuredClone(writes[3]), [{ op: 'set', path: ['thresholdK'], value: 320 }]);
+  assert.equal(global().state.failed, true);
+  assert.equal(field().text, '320');
+  form.mutate = async ops => { writes.push(ops); return true; };
+  await field().onReset();
+  assert.deepEqual(structuredClone(writes[4]), [{ op: 'unset', path: ['thresholdK'] }]);
+  saved.writable = false;
+  assert.equal(field().disabled, true);
+  await field().onReset();
+  assert.equal(writes.length, 5);
 });
 
 test("sessions without the local engine hide the meter", async (t) => {

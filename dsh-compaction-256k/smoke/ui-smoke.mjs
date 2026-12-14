@@ -41,13 +41,17 @@ const expression = `(() => {
     return { fontFamily, fontSize, fontWeight, lineHeight, color };
   };
   const native = element.closest("[data-composer-dock]")?.querySelector(":scope > :last-child button");
-  const editor = element.nextElementSibling?.querySelector("[data-compaction-editor=session]");
-  const buttons = [...(editor?.querySelectorAll(".dsh-compaction-actions button") ?? [])];
+  const dialogs = document.querySelectorAll('.dsh-compaction-dialog[role=dialog][aria-modal=true]');
+  const dialog = element.getAttribute('aria-expanded') === 'true' && dialogs.length === 1 ? dialogs[0] : null;
+  const editor = dialog?.querySelector("[data-compaction-editor=session]");
+  const buttons = [...(dialog?.querySelectorAll(".dsh-compaction-actions button") ?? [])];
+  const selected = editor?.querySelector('[role=tab][aria-selected=true]');
+  const panel = document.getElementById(selected?.getAttribute('aria-controls') ?? '');
   const input = editor?.querySelector("[data-compaction-input]");
   return {
     dialog: editor ? {
       visible: visible(editor) && visible(input) && buttons.length === 2 && buttons.every(visible),
-      mode: editor.querySelector("input[type=radio]:checked")?.value,
+      mode: visible(panel) && panel.getAttribute('aria-labelledby') === selected?.id ? selected.id.split('-').at(-1) : undefined,
       value: input?.value,
       sameRow: buttons.length === 2 && Math.abs(buttons[0].getBoundingClientRect().top - buttons[1].getBoundingClientRect().top) <= 1,
     } : null,
@@ -58,7 +62,7 @@ const expression = `(() => {
       configured: element.dataset.compactionConfigured,
       remaining: element.getAttribute('data-compaction-remaining'),
       threshold: element.getAttribute('data-compaction-threshold'),
-      title: element.getAttribute('title') ?? '',
+      title: element.getAttribute('aria-description') ?? '',
     },
   };
 })()`;

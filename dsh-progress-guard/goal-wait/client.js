@@ -1,7 +1,8 @@
 window.__ModuleLoader__.load({
   id: '@local/dsh-goal-wait',
   factory(require) {
-    const { createElement, useSyncExternalStore } = require('react');
+    const { createElement, useState, useSyncExternalStore } = require('react');
+    const { DisclosureRow, IconChevronDownOutlineRegular, StateDot, Tag } = require('@deepseek-ai/dsh-client-ui-primitives/client');
     const namespace = 'local-goal-wait';
     const slot = 'conversation.chat.turnTail';
     const nodeSlot = 'conversation.chat.node';
@@ -86,29 +87,38 @@ window.__ModuleLoader__.load({
         }
         ctx.slots.inject(nodeSlot, () => ctx.slots.register({ name: nodeSlot, key: kind }, WaitReply));
 
+        function Instructions({ label, action }) {
+          const [open, setOpen] = useState(false);
+          return createElement(DisclosureRow, {
+            title: t('details'), icon: createElement(IconChevronDownOutlineRegular, { 'aria-hidden': true }),
+            open, expandable: true, expandOnRowClick: true, previewChevron: false,
+            collapsedContent: label, keepContentWhenOpen: true, onToggle: () => setOpen(value => !value),
+          }, createElement('div', null, action));
+        }
+
         function WaitNotice({ turn, useProjection }) {
           const notice = useProjection('localGoalWait');
           useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot);
           if (notice?.turn !== turn.turn) return null;
-          const props = { 'data-dsh-goal-wait-action': turn.turn, style };
-          const label = createElement('strong', null, t('waiting'));
+          const props = { 'data-dsh-goal-wait-action': turn.turn, role: 'status', style };
+          const label = createElement(Tag, { tone: 'warning' },
+            createElement(StateDot, { state: 'warning', size: 6 }), '\u00a0', createElement('span', null, t('waiting')));
+          const noticeRow = text => createElement('div', props, label, text && `　${text}`);
           const reply = replyText(waitingReply(turn));
           const action = notice.action.trim();
           if (reply === action || reply.split('\n').some(line => line.trim() === action)) {
-            return createElement('p', props, label);
+            return noticeRow();
           }
           const request = quotedReply(action);
           if (request?.start === 0 && quotedReply(reply)?.phrase === request.phrase) {
             // Split only at a clause boundary. Keep prerequisites intact.
             const suffix = request.suffix.replace(/^即可(?:继续)?(?=[。！]|$)/u, '');
-            if (suffix && !/^[，,。.:：]/u.test(suffix)) return createElement('p', props, label, `　${action}`);
+            if (suffix && !/^[，,。.:：]/u.test(suffix)) return noticeRow(action);
             const scope = suffix.replace(/^[，,。.:：]\s*/u, '');
-            if (scope && !reply.includes(scope)) return createElement('p', props, label, `　${scope}`);
-            return createElement('details', props,
-              createElement('summary', null, label, `　${t('details')}`),
-              createElement('div', null, action));
+            if (scope && !reply.includes(scope)) return noticeRow(scope);
+            return createElement('div', props, createElement(Instructions, { key: turn.turn, label, action }));
           }
-          return createElement('p', props, label, `　${action}`);
+          return noticeRow(action);
         }
 
         ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, id: '@local/dsh-goal-wait' }, WaitNotice));

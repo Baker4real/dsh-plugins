@@ -2,186 +2,55 @@ window.__ModuleLoader__.load({
   id: "@local/dsh-compaction-context-meter",
   factory(require) {
     const React = require("react");
+    const { Button, IconEditOutlineRegular, Input, Modal, Pill, SegmentedControl,
+      SettingsForm, SettingsValueField, StateDot, Tooltip } = require("@deepseek-ai/dsh-client-ui-primitives/client");
     const h = React.createElement;
     const NS = "compaction-context-meter";
     const BUNDLE = "@local/dsh-compaction-256k";
     const css = `
-      .dsh-compaction-remaining {
-        flex: 0 1 auto;
-        min-width: 0;
-        display: inline-flex;
-        align-items: center;
-        padding: 1px 8px;
-        background: transparent;
-        border: 0;
-        color: var(--dsw-alias-label-tertiary);
-        font-family: inherit;
+      button.dsh-compaction-remaining {
+        flex: 0 1 auto; min-width: 0; height: auto; padding: 1px 8px; flex-wrap: wrap;
+        color: var(--dsw-alias-label-tertiary); font-family: inherit; font-weight: 400;
         font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
-        font-weight: 400;
-        font-variant-numeric: tabular-nums;
         line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
-        flex-wrap: wrap;
-        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
       }
-      button.dsh-compaction-remaining { cursor: pointer; }
       .dsh-compaction-remaining:is([data-compaction-state=failed],[data-compaction-state=waiting]) {
-        color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 72%, var(--dsw-alias-label-primary));
+        color: var(--dsw-alias-state-error-primary);
       }
-      .dsh-compaction-remaining[data-compaction-state=running], button.dsh-compaction-remaining:hover {
-        color: var(--dsw-alias-brand-primary);
-      }
-      .dsh-compaction-remaining[data-compaction-state=running]::before {
-        content: ''; width: 11px; height: 11px; border: 1.5px solid currentColor;
-        border-inline-end-color: transparent; border-radius: 50%; margin-inline-end: 6px;
-        animation: ct-spin 900ms linear infinite;
-      }
-      @keyframes ct-spin { to { transform: rotate(1turn); } }
-      button.dsh-compaction-remaining:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
-      .dsh-compaction-dialog {
-        --ct-ink: var(--dsw-alias-label-primary);
-        --ct-muted: color-mix(in srgb, var(--dsw-alias-label-secondary) 78%, var(--ct-ink));
-        --ct-paper: var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-base));
-        --ct-accent: var(--dsw-alias-brand-primary);
-        --ct-brand-ink: color-mix(in srgb, var(--ct-accent) 76%, var(--ct-ink));
-        --ct-wash: color-mix(in srgb, var(--ct-ink) 5%, var(--ct-paper));
-        --ct-line: var(--dsw-alias-border-l2);
-        --ct-ease: cubic-bezier(.16,1,.3,1);
-        box-sizing: border-box; width: min(410px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px);
-        margin: auto; padding: 20px 24px; border: 0; border-radius: 16px;
-        color: var(--ct-ink); background: var(--ct-paper);
-        box-shadow: 0 18px 60px color-mix(in srgb, var(--ct-ink) 17%, transparent);
-        font: inherit; font-size: 14px; line-height: 1.45; letter-spacing: 0; text-align: start;
-        white-space: normal; overflow: auto; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
-        scrollbar-width: thin; scrollbar-color: var(--ct-line) transparent;
-      }
-      .dsh-compaction-dialog::backdrop { background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent); }
-      .dsh-compaction-session { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0; }
-      .dsh-compaction-session * { box-sizing: border-box; min-width: 0; }
-      .dsh-compaction-session button {
-        appearance: none; display: inline-flex; justify-content: center; align-items: center;
-        font: inherit; font-weight: 500; min-height: 32px; padding: 0; margin: 0; cursor: pointer;
-        border: none; border-radius: 8px; background: transparent; color: var(--ct-muted); white-space: normal;
-        transition: background-color 140ms var(--ct-ease), color 140ms var(--ct-ease), transform 140ms var(--ct-ease);
-      }
-      .dsh-compaction-session button:enabled:hover { color: var(--ct-ink); background: var(--ct-wash); }
-      .dsh-compaction-session button:enabled:active { transform: scale(.97); }
-      .dsh-compaction-session button:disabled { opacity: .64; cursor: default; }
-      @scope (.dsh-compaction-dialog) {
-      .ct-heading, .ct-setting, .ct-caption, .ct-amount { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .ct-heading { font-size: 16px; font-weight: 600; line-height: 1.4; }
-      .ct-heading .ct-dismiss { width: 32px; flex-shrink: 0; margin-inline-end: -6px; }
-      .ct-dismiss svg { width: 18px; height: 18px; }
-      .ct-setting, .ct-caption { flex-wrap: wrap; }
-      .ct-setting { gap: 12px; align-items: flex-start; }
-      .ct-value { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 100%; gap: 4px; cursor: text; }
-      .ct-amount { align-items: baseline; justify-content: flex-start; gap: 4px; width: fit-content; max-width: 100%;
-        border-bottom: 1px solid transparent; transition: border-color 140ms var(--ct-ease); }
-      .ct-value:hover .ct-amount { border-color: var(--ct-line); }
-      .ct-value:focus-within .ct-amount { border-color: var(--ct-accent); }
-      .ct-value[data-invalid=true] .ct-amount { border-color: var(--dsw-alias-state-error-primary); }
-      .ct-amount input {
-        appearance: none; min-width: 1.2ch; flex: 0 1 auto; padding: 0; margin: 0;
-        border: 0; border-radius: 0; outline: none; box-shadow: none; background: transparent; color: var(--ct-ink);
-        font: inherit; font-size: 36px; font-weight: 600; line-height: 42px; font-variant-numeric: tabular-nums;
-        caret-color: var(--ct-accent);
-      }
-      .ct-amount input::selection { background: color-mix(in srgb, var(--ct-accent) 25%, transparent); }
-      .ct-amount span { flex: none; font-size: 20px; font-weight: 500; color: var(--ct-muted); }
-      .ct-amount svg { align-self: center; color: var(--ct-muted); margin-inline-start: 3px; flex: none; }
-      .ct-value:is(:hover,:focus-within) svg { color: var(--ct-accent); }
-      .ct-source { display: grid; justify-items: end; margin-inline-start: auto; margin-top: 4px; gap: 7px; }
-      .ct-source > span, .ct-conversion, .ct-caption { font-size: 12px; line-height: 18px; color: var(--ct-muted); }
-      .dsh-compaction-modes {
-        display: flex; padding: 3px; gap: 2px; background: var(--ct-wash); border-radius: 10px;
-      }
-      .dsh-compaction-modes label { position: relative; display: grid; min-width: 0; }
-      .dsh-compaction-modes input {
-        position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1;
-      }
-      .dsh-compaction-modes span {
-        display: grid; place-items: center; min-height: 30px; padding: 4px 11px; border-radius: 7px;
-        text-align: center; font-size: 13px; font-weight: 500; color: var(--ct-muted);
-        transition: background-color 140ms var(--ct-ease), color 140ms var(--ct-ease);
-      }
-      .dsh-compaction-modes input:enabled:hover + span { color: var(--ct-ink); }
-      .dsh-compaction-modes input:checked + span {
-        background: var(--ct-paper); color: var(--ct-brand-ink); font-weight: 600;
-        box-shadow: 0 1px 3px color-mix(in srgb, var(--ct-ink) 11%, transparent);
-      }
-      .dsh-compaction-modes input:focus-visible + span, .dsh-compaction-session button:focus-visible {
-        outline: 2px solid var(--ct-accent); outline-offset: 2px;
-      }
-      .ct-scale { --ct-fill: var(--ct-accent); display: grid; gap: 7px; }
-      .ct-scale[data-full=true] { --ct-fill: var(--dsw-alias-state-warn-primary); }
-      .ct-ruler { display: flex; justify-content: space-between; align-items: end; position: relative; height: 24px; margin: 0 2px; }
-      .ct-ruler i { height: 11px; width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--ct-ink) 17%, var(--ct-paper)); }
-      .ct-ruler i:nth-child(5n+1) { height: 17px; }
-      .ct-ruler i[data-lit=true], .ct-ruler b { background: var(--ct-fill); }
-      .ct-ruler b { position: absolute; width: 4px; height: 23px; bottom: 0; border-radius: 2px;
-        transform: translateX(-50%); outline: 2px solid var(--ct-paper); transition: inset-inline-start 220ms var(--ct-ease); }
-      .ct-caption strong { color: var(--ct-brand-ink); font-weight: 600; }
-      .ct-scale[data-full=true] strong { color: var(--ct-ink); }
-      .ct-note { color: var(--ct-muted); font-size: 13px; line-height: 1.6; }
-      .ct-note strong { color: var(--ct-ink); font-weight: 600; }
-      .ct-note[data-compaction-state=running] strong { color: var(--ct-brand-ink); }
-      .ct-note:is([data-compaction-state=failed],[data-compaction-state=waiting]) strong,
-      .dsh-compaction-session [role=alert] { color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 75%, var(--ct-ink)); }
-      .ct-presets { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
-      .ct-presets button { font-size: 13px; border: 1px solid var(--ct-line); color: var(--ct-ink); }
-      .ct-presets button[aria-pressed=true], .ct-presets button:enabled:hover {
-        color: var(--ct-brand-ink); background: color-mix(in srgb, var(--ct-accent) 8%, var(--ct-paper));
-        border-color: color-mix(in srgb, var(--ct-accent) 48%, var(--ct-paper));
-      }
-      .dsh-compaction-actions {
-        display: flex; justify-content: flex-end; gap: 8px; padding-top: 16px; margin-top: 2px;
-        border-top: 1px solid var(--dsw-alias-border-l1);
-      }
-      .dsh-compaction-actions button { min-height: 36px; padding: 6px 16px; }
-      .dsh-compaction-actions button:last-child {
-        min-width: min(86px, 30vw); color: var(--ct-paper); font-weight: 600; background: var(--ct-brand-ink);
-      }
-      .dsh-compaction-actions button:last-child:enabled:hover { color: var(--ct-paper); background: color-mix(in srgb, var(--ct-accent) 62%, var(--ct-ink)); }
-      .dsh-compaction-actions button:disabled:last-child { opacity: 1; color: var(--ct-brand-ink); background: color-mix(in srgb, var(--ct-accent) 11%, var(--ct-paper)); }
-      @media (max-width: 380px) {
-        .dsh-compaction-dialog { padding: 16px; }
-        .ct-setting { gap: 6px; }
-        .dsh-compaction-modes span { padding-inline: 7px; }
-        .ct-presets { gap: 5px; }
+      .dsh-compaction-remaining[data-compaction-state=running] { color: var(--dsw-alias-brand-primary); }
+      .dsh-compaction-dialog { max-height: 100%; }
+      .dsh-compaction-content { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+      .dsh-compaction-session { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; font-variant-numeric: tabular-nums; }
+      .dsh-compaction-actions { display: flex; align-items: center; gap: 8px; }
+      @scope (.dsh-compaction-session) {
+        .ct-field { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .ct-field > :first-child { min-width: 0; flex: 1 1 114px; }
+        .ct-field input { width: 100%; min-width: 0; }
+        .ct-field > span:last-child, .ct-caption, .ct-note, .ct-source { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
+        .ct-source { overflow-wrap: anywhere; }
+        .ct-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+        .ct-caption strong, .ct-note strong { color: var(--dsw-alias-label-primary); font-weight: 500; }
+        .ct-note:is([data-compaction-state=failed],[data-compaction-state=waiting]) strong, [role=alert] { color: var(--dsw-alias-state-error-primary); }
+        .ct-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(52px,1fr)); gap: 6px; }
+        .ct-presets button { justify-content: center; }
+        .ct-scale { --ct-fill: var(--dsw-alias-brand-primary); display: grid; gap: 6px; }
+        .ct-scale[data-full=true] { --ct-fill: var(--dsw-alias-state-warn-primary); }
+        .ct-ruler { display: flex; justify-content: space-between; align-items: end; position: relative; height: 24px; margin: 0 2px; }
+        .ct-ruler i { height: 11px; width: 2px; border-radius: 1px; background: var(--dsw-alias-border-l2); }
+        .ct-ruler i:nth-child(5n+1) { height: 17px; }
+        .ct-ruler i[data-lit=true], .ct-ruler b { background: var(--ct-fill); }
+        .ct-ruler b { position: absolute; width: 4px; height: 23px; bottom: 0; border-radius: 2px;
+          transform: translateX(-50%); outline: 2px solid var(--dsw-alias-bg-layer-2); }
+        @media (forced-colors: active) {
+          .ct-presets button[aria-pressed=true] { outline: 2px solid Highlight; }
+          .ct-ruler i, .ct-ruler b { forced-color-adjust: none; background: GrayText; }
+          .ct-ruler i[data-lit=true], .ct-ruler b { background: Highlight; }
+        }
+        @media (max-width: 380px) { [role=tab] { padding-inline: 6px; white-space: normal; height: auto; min-height: 28px; } }
       }
       @media (pointer: coarse) {
-        .dsh-compaction-modes span, .dsh-compaction-session button { min-height: 44px; }
-        .ct-heading .ct-dismiss { width: 44px; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .dsh-compaction-session * { transition: none; }
-      }
-      @media (forced-colors: active) {
-        .dsh-compaction-modes input:checked + span, .ct-value:focus-within, .ct-presets button[aria-pressed=true] { outline: 2px solid Highlight; }
-        .dsh-compaction-session button, .dsh-compaction-dialog { border: 1px solid ButtonText; }
-        .ct-ruler i, .ct-ruler b { forced-color-adjust: none; background: GrayText; }
-        .ct-ruler i[data-lit=true], .ct-ruler b { background: Highlight; }
-      }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .dsh-compaction-remaining[data-compaction-state=running]::before { animation: none; }
-      }
-      .dsh-compaction-form { display: grid; gap: 8px; color: var(--dsw-alias-label-primary); }
-      .dsh-compaction-form label { font-weight: 500; }
-      .dsh-compaction-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-      .dsh-compaction-form :is(input, button) {
-        box-sizing: border-box; min-height: 32px; max-width: 100%; padding: 4px 10px; font: inherit; color: inherit;
-        background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px;
-      }
-      .dsh-compaction-form input { width: 12ch; font-variant-numeric: tabular-nums; }
-      .dsh-compaction-form button:enabled { cursor: pointer; }
-      .dsh-compaction-form button:enabled:hover { background: var(--dsw-alias-bg-layer-2); }
-      .dsh-compaction-form button[type=submit]:enabled { color: var(--dsw-alias-brand-primary); border-color: currentColor; }
-      .dsh-compaction-form :disabled { opacity: .55; }
-      .dsh-compaction-form :focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
-      .dsh-compaction-form [role=status] { color: var(--dsw-alias-label-secondary); font-size: 13px; }
-      .dsh-compaction-form [role=alert] { color: var(--dsw-alias-state-error-primary); }
-      .dsh-compaction-form input[aria-invalid=true] {
-        border-color: var(--dsw-alias-state-error-primary);
+        .dsh-compaction-session button, .dsh-compaction-actions button { min-height: 44px; }
       }
     `;
 
@@ -207,12 +76,11 @@ window.__ModuleLoader__.load({
         detail: t("retryDetail", { count: (retry - used).toLocaleString() }) };
     }
 
-    function CompactionRemaining({ useProjection, t, saved, form }) {
-      const [editing, setEditing] = React.useState(false);
+    function CompactionRemaining({ useProjection, useMobile, t, saved, form }) {
+      const mobile = useMobile();
       const pressure = useProjection("contextPressure");
       const settings = useProjection("compactionSettings");
       if (settings === undefined || settings.auto === false) return null;
-      const open = () => setEditing(true);
       const usedTokens = pressure?.projectedTokens ?? pressure?.pressureTokens;
       const sessionKey = settings.sessionKey;
       const local = sessionKey ? saved.value?.sessionThresholds?.[sessionKey] : undefined;
@@ -224,27 +92,26 @@ window.__ModuleLoader__.load({
         if (settings.officialThresholdTokens !== undefined) effective = Math.min(configured, settings.officialThresholdTokens);
       }
       const status = activity(settings, usedTokens, effective, t);
-      const meter = effective === undefined
-        ? h(LegacyMeter, { useProjection, t, usedTokens, settings, windowSize: pressure?.contextWindow, open })
-        : renderMeter(usedTokens, effective, configured, t, "host", open, local != null, status);
-      if (!editing) return meter;
-      return h(React.Fragment, null, meter, h(SessionDialog, {
-        t, form, saved, sessionKey, presetK: (settings.presetThresholdTokens ?? 262_144) / 1024,
-        usage: { usedTokens, status, effective, official: settings.officialThresholdTokens },
-        dismiss: () => setEditing(false),
-      }));
+      const editor = { t, form, saved, mobile, sessionKey, presetK: (settings.presetThresholdTokens ?? 262_144) / 1024,
+        usage: { usedTokens, status, effective, official: settings.officialThresholdTokens } };
+      return effective === undefined
+        ? h(LegacyMeter, { useProjection, editor, settings, windowSize: pressure?.contextWindow })
+        : h(Meter, { editor, thresholdTokens: effective, configured, budget: "host", pinned: local != null });
     }
 
     // A linked Client may load before its Host. Only v1 needs the optional timeline.
-    function LegacyMeter({ useProjection, t, usedTokens, settings, windowSize, open }) {
+    function LegacyMeter({ useProjection, editor, settings, windowSize }) {
       const output = useProjection("contextTimeline")?.maxOutputTokens ?? 0;
       const threshold = Math.floor(Math.min(settings.thresholdTokens,
         windowSize * settings.thresholdRatio, windowSize - output - settings.headroomTokens));
-      return renderMeter(usedTokens, threshold, settings.thresholdTokens, t, "legacy", open);
+      return h(Meter, { editor, thresholdTokens: threshold, configured: settings.thresholdTokens, budget: "legacy" });
     }
 
-    function renderMeter(usedTokens, thresholdTokens, configured, t, budget, open, pinned = false,
-      status = activity({}, usedTokens, thresholdTokens, t)) {
+    function Meter({ editor, thresholdTokens, configured, budget, pinned = false }) {
+      const { t, usage, sessionKey, saved } = editor;
+      const { usedTokens } = usage;
+      const status = budget === "legacy" ? activity({}, usedTokens, thresholdTokens, t) : usage.status;
+      const [editing, setEditing] = React.useState(false);
       if (!Number.isFinite(configured) || configured <= 0) return null;
       const known = Number.isFinite(thresholdTokens) && thresholdTokens > 0;
       const remainingPercent = remaining(usedTokens, thresholdTokens);
@@ -255,10 +122,11 @@ window.__ModuleLoader__.load({
         : t(pinned ? "localRemaining" : "remaining", { percent, threshold });
       const description = !known || thresholdTokens === configured ? t("threshold", { threshold })
         : t("limited", { threshold, effective: formatTokens(thresholdTokens) });
-      return h("button", {
-        type: "button", onClick: open, "aria-haspopup": "dialog",
-        className: "dsh-compaction-remaining",
-        title: status.detail ? `${status.label ?? status.history}\n${status.detail}\n${description}` : description,
+      const help = status.detail ? `${status.label ?? status.history}\n${status.detail}\n${description}` : description;
+      const close = () => setEditing(false);
+      const trigger = h(Button, {
+        type: "button", onClick: () => setEditing(true), "aria-haspopup": "dialog", "aria-expanded": editing,
+        className: "dsh-compaction-remaining", "aria-description": help,
         "data-compaction-state": status.state,
         "aria-label": `${label}. ${t("edit")}`,
         "data-compaction-scope": pinned ? "session" : "global",
@@ -266,32 +134,13 @@ window.__ModuleLoader__.load({
         "data-compaction-remaining": remainingPercent,
         "data-compaction-budget": budget,
         "data-compaction-threshold": known ? thresholdTokens : undefined,
-      }, h("style", null, css), label);
-    }
-
-    function SessionDialog({ t, form, saved, sessionKey, presetK, dismiss, usage }) {
-      const ref = React.useRef(null);
-      const saving = React.useRef(false);
-      React.useEffect(() => {
-        const dialog = ref.current;
-        dialog.showModal();
-        return () => dialog.close();
-      }, []);
-      const close = () => ref.current.close();
-      return h("dialog", { ref, className: "dsh-compaction-dialog", "aria-label": t("edit"),
-        onCancel: event => { if (saving.current) event.preventDefault(); },
-        onClose: () => { if (!ref.current?.open) dismiss(); } },
-      h("style", null, css),
-      sessionKey && saved.status === "ready"
-        ? h(ThresholdForm, { key: sessionKey, t, form, saved, sessionKey, presetK, close, saving, usage })
-        : h("div", { className: "dsh-compaction-form" },
-          h("div", { role: "status" }, t(saved.status === "loading" ? "loading" : "restart")),
-          h("button", { type: "button", onClick: close }, t("close"))));
-    }
-
-    function icon(path) {
-      return h("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor",
-        strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: path }));
+      }, status.state === "running" && h(StateDot, { state: "ongoing" }), label);
+      return h(React.Fragment, null, h("style", null, css),
+        h(Tooltip, { label: help, side: "top", delayMs: 200, disabled: editing, portal: true }, trigger),
+        editing && (sessionKey && saved.status === "ready"
+          ? h(ThresholdForm, { ...editor, key: sessionKey, close })
+          : h(Modal, { open: true, title: t("sessionField"), closeLabel: t("close"), onClose: close },
+            h("div", { role: "status" }, t(saved.status === "loading" ? "loading" : "restart")))));
     }
 
     function usageScale(usage, limit, preview, t) {
@@ -311,10 +160,11 @@ window.__ModuleLoader__.load({
           h("strong", null, preview ? t("preview", { balance }) : balance)));
     }
 
-    function ThresholdForm({ t, form, saved, sessionKey, presetK = 256, close, saving, usage }) {
+    function ThresholdForm({ t, form, saved, sessionKey, presetK = 256, close, mobile, usage }) {
       const id = React.useId();
       const [draft, setDraft] = React.useState(null);
       const [status, setStatus] = React.useState("");
+      const saving = React.useRef(false);
       if (saved.status !== "ready") return h("div", { role: "status" }, t(saved.status === "loading" ? "loading" : "unavailable"));
       const scoped = sessionKey !== undefined;
       const globalK = saved.value?.thresholdK ?? presetK;
@@ -333,10 +183,11 @@ window.__ModuleLoader__.load({
         setDraft({ ...(draft ?? { current, local }), follow, text });
         setStatus("");
       }
+      function discard() { setDraft(null); setStatus(""); }
       async function save(reset) {
-        if (locked || conflict || ((scoped || !reset) && (!valid || unchanged))) return;
+        if (saving.current || locked || ((scoped || !reset) && (!valid || unchanged))) return;
         const path = scoped ? ["sessionThresholds", sessionKey] : ["thresholdK"];
-        if (saving) saving.current = true;
+        saving.current = true;
         setStatus("saving");
         try {
           const ok = await form.mutate([reset ? { op: "unset", path } : { op: "set", path, value }], saved.revision);
@@ -346,7 +197,7 @@ window.__ModuleLoader__.load({
         } catch {
           setStatus("failed");
         } finally {
-          if (saving) saving.current = false;
+          saving.current = false;
         }
       }
       const submit = e => {
@@ -354,57 +205,55 @@ window.__ModuleLoader__.load({
         e.stopPropagation();
         return save(follow);
       };
-      const input = h("input", {
-        id, type: "text", inputMode: "numeric", autoComplete: "off", value: text, disabled: locked,
-        ...(scoped ? { style: { width: `${Math.max(1, text.length) + 0.12}ch` }, "aria-label": t("amount"),
-          onFocus: e => e.target.select() } : {}),
-        "data-compaction-input": "", "aria-invalid": !valid, "aria-describedby": scoped && error ? `${id}-error` : `${id}-status`,
-        onChange: e => edit(false, e.target.value),
-      });
-      const primary = conflict
-        ? h("button", { type: "button", onClick: () => { setDraft(null); setStatus(""); } }, t("reload"))
-        : h("button", { type: "submit", disabled: locked || !valid || unchanged }, t(pending ? "saving" : "save"));
+      const reload = h(Button, { variant: "outline", onClick: discard }, t("reload"));
       if (!scoped) {
-        return h("form", { className: "dsh-compaction-form", "data-compaction-editor": "global", noValidate: true, onSubmit: submit },
-          h("style", null, css), h("label", { htmlFor: id }, t("field")),
-          h("div", { className: "dsh-compaction-controls" }, input, primary,
-            h("button", { type: "button", disabled: locked || conflict || saved.user?.thresholdK === undefined,
-              onClick: () => void save(true) }, t("reset"))),
-          h("div", { id: `${id}-status`, role: error ? "alert" : "status" },
-            error ? t(error, { current }) : t(status === "saved" ? "saved" : "current", { current, tokens: (current * 1024).toLocaleString() })));
+        return h("form", { "data-compaction-editor": "global", noValidate: true, onSubmit: submit },
+          h(SettingsForm, {
+            labels: { unavailable: t("unavailable"), readOnly: t("readonly"), saveFailed: t("failed"), save: t("save"), saving: t("saving") },
+            state: { available: true, writable: saved.writable, dirty: !unchanged, invalid: locked || !valid, saving: pending, failed: status === "failed" },
+            onSave: () => save(false), onDiscard: discard,
+          }, h(SettingsValueField, {
+            id, label: t("field"), numeric: true, text, disabled: locked, invalid: !valid, invalidLabel: t("invalid"),
+            hint: t(status === "saved" ? "saved" : "current", { current, tokens: (current * 1024).toLocaleString() }),
+            overridden: saved.user?.thresholdK !== undefined, overriddenLabel: t("custom"), resetLabel: t("reset"),
+            onEdit: next => edit(false, next), onReset: () => save(true),
+          }), conflict && h("div", { role: "alert" }, t("conflict", { current }), " ", reload)));
       }
-      const mode = (value, label) => h("label", null,
-        h("input", { type: "radio", name: `${id}-mode`, value, checked: follow === (value === "global"),
-          disabled: locked, onChange: () => edit(value === "global") }), h("span", null, label));
       const preview = valid && value !== current;
       const limit = preview && usage?.official ? Math.min(usage.official, value * 1024) : usage?.effective;
       const notice = usage?.status;
-      return h("form", { className: "dsh-compaction-session", "data-compaction-editor": "session", noValidate: true, onSubmit: submit },
-        h("div", { className: "ct-heading" },
-          h("label", { htmlFor: id }, t("sessionField")),
-          h("button", { type: "button", className: "ct-dismiss", disabled: pending,
-            "aria-label": t("close"), onClick: close }, icon("M6 6l12 12M18 6 6 18"))),
-        h("div", { className: "ct-setting" },
-          h("label", { className: "ct-value", htmlFor: id, "data-invalid": !valid },
-            h("span", { className: "ct-amount" }, input, h("span", null, "K"),
-              icon("M14 5l5 5M5 14l11-11a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L10 19l-7 2z")),
-            h("span", { id: `${id}-status`, className: "ct-conversion" },
-              valid ? t("tokens", { tokens: (value * 1024).toLocaleString() }) : t("amount"))),
-          h("div", { className: "ct-source" },
-            h("div", { className: "dsh-compaction-modes", role: "radiogroup", "aria-label": t("source") },
-              mode("global", t("follow")), mode("custom", t("custom"))),
-            !follow && value !== globalK && h("span", null, t("globalLimit", { globalK })))),
+      const formId = `${id}-form`;
+      const mode = follow ? "global" : "custom";
+      const dismiss = () => { if (!saving.current && !pending) close(); };
+      const footer = h("div", { className: "dsh-compaction-actions" },
+        h(Button, { disabled: pending, onClick: dismiss }, t("cancel")),
+        conflict ? reload : h(Button, { variant: "primary", type: "submit", form: formId, disabled: locked || !valid || unchanged }, t(pending ? "saving" : "save")));
+      return h(Modal, { open: true, title: t("sessionField"), closeLabel: t("close"), onClose: dismiss, footer,
+        className: "dsh-compaction-dialog", contentClassName: "dsh-compaction-content" },
+      h("form", { id: formId, className: "dsh-compaction-session", "data-compaction-editor": "session", noValidate: true, onSubmit: submit },
+        h(SegmentedControl, { id, label: t("source"), value: mode, disabled: locked,
+          options: [{ value: "global", label: t("follow") }, { value: "custom", label: t("custom") }],
+          onChange: next => edit(next === "global") }),
+        ["global", "custom"].map(key => h("div", { key, role: "tabpanel", id: `${id}-${key}-panel`,
+          "aria-labelledby": `${id}-${key}`, hidden: key !== mode, className: "ct-source" },
+          key === "global" ? t("inherited", { globalK }) : value !== globalK ? t("globalLimit", { globalK }) : t("pinned"))),
+        h("div", { className: "ct-field" },
+          h(Input, { id: `${id}-amount`, type: "text", inputMode: "numeric", autoComplete: "off", value: text, disabled: locked,
+            icon: h(IconEditOutlineRegular, { size: 16, "aria-hidden": true }), "aria-label": t("amount"),
+            "data-modal-autofocus": !locked && !mobile ? "" : undefined, onFocus: e => e.target.select(),
+            "data-compaction-input": "", "aria-invalid": !valid, "aria-describedby": error ? `${id}-error` : `${id}-status`,
+            onChange: e => edit(false, e.target.value) }),
+          h("span", { "aria-hidden": true }, "K"),
+          h("span", { id: `${id}-status` }, valid ? t("tokens", { tokens: (value * 1024).toLocaleString() }) : t("amount"))),
+        h("div", { className: "ct-presets", role: "group", "aria-label": t("presets") },
+          [128, 256, 384, 512].map(k => h(Pill, { key: k, disabled: locked, active: !follow && value === k,
+            "aria-pressed": !follow && value === k, onClick: () => edit(false, String(k)) }, `${k}K`))),
         valid && usageScale(usage, limit, preview, t),
         valid && limit > 0 && limit < value * 1024 && h("div", { className: "ct-note" }, t("ceiling", { limit: formatTokens(limit) })),
         (notice?.label || notice?.history) &&
           h("div", { role: "status", className: "ct-note", "data-compaction-state": notice.state },
             h("strong", null, notice.label ?? notice.history), " ", notice.detail),
-        error && h("div", { role: "alert", id: `${id}-error` }, t(error, { current })),
-        h("div", { className: "ct-presets", role: "group", "aria-label": t("presets") },
-          [128, 256, 384, 512].map(k => h("button", { key: k, type: "button", disabled: locked,
-            "aria-pressed": !follow && value === k, onClick: () => edit(false, String(k)) }, `${k}K`))),
-        h("div", { className: "dsh-compaction-actions" },
-          h("button", { type: "button", disabled: pending, onClick: close }, t("cancel")), primary));
+        error && h("div", { role: "alert", id: `${id}-error` }, t(error, { current }))));
     }
 
     return {
@@ -433,6 +282,7 @@ window.__ModuleLoader__.load({
             limit: "阈值 {threshold}", edit: "修改本会话的自动压缩阈值",
             localRemaining: "压缩剩余 {percent}% · 本会话 {threshold}", localLimit: "本会话 {threshold}",
             sessionField: "本会话压缩阈值", source: "阈值来源", amount: "压缩阈值（K）", follow: "跟随全局", custom: "自定义",
+            inherited: "当前跟随全局 {globalK}K，编辑数值将切换为自定义。", pinned: "保存后，修改全局阈值不会影响本会话。",
             tokens: "{tokens} tokens", globalLimit: "全局 {globalK}K", cancel: "取消", close: "关闭",
             restart: "会话设置尚未加载，请完整退出并重开 DSH。",
             threshold: "自动压缩阈值：{threshold} · 点击修改本会话阈值",
@@ -456,6 +306,7 @@ window.__ModuleLoader__.load({
             limit: "Limit {threshold}", edit: "Edit compaction threshold for this session",
             localRemaining: "Compaction remaining {percent}% · Session {threshold}", localLimit: "Session {threshold}",
             sessionField: "Session compaction threshold", source: "Threshold source", amount: "Compaction threshold (K)", follow: "Follow global", custom: "Custom",
+            inherited: "Following the global limit of {globalK}K. Editing the value switches to Custom.", pinned: "After saving, global changes won’t affect this session.",
             tokens: "{tokens} tokens", globalLimit: "Global {globalK}K", cancel: "Cancel", close: "Close",
             restart: "Session settings are not loaded. Quit and reopen DSH.",
             threshold: "Automatic compaction threshold: {threshold}. Click to edit for this session.",

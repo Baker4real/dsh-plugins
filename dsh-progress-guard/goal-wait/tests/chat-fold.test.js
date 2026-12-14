@@ -153,16 +153,22 @@ test('a notice matching the original reply keeps its waiting label and only one 
   }
 });
 
-test('a longer progress report and a separate instruction to send the same reply show one prompt', () => {
+function assertWaitingStatus(html) {
+  assert.equal(html.match(/role="status"/g)?.length, 1);
+  assert.equal(html.match(/>waiting</g)?.length, 1);
+  assert.match(html, /role="status"[^>]*>.*?data-tone="warning".*?<\w+\b(?=[^>]*data-state="warning")(?=[^>]*aria-hidden="true")[^>]*>.*?>waiting</s);
+}
+
+test('repeated instructions use a focusable collapsed disclosure while keeping one visible prompt', () => {
   const { turn } = project('wait_goal', '**进度** 已完成校验。\n\n请回复“允许测试窗口”即可继续。只操作测试数据。');
   const notice = { turn: 1, action: '请在这里回复“允许测试窗口”，只操作测试数据。' };
   for (const open of [true, false]) {
     const html = renderTail(turn, notice, { foldedReplies: 'final' }, open);
     assert.match(html, /data-dsh-goal-wait-action="1"/);
-    assert.match(html, /<strong>waiting<\/strong>/);
-    assert.match(html, /<details\b(?![^>]*\bopen\b)[^>]*>.*?<summary>.*?<\/summary>.*?只操作测试数据。.*?<\/details>/s);
-    const visible = html.replace(/<\/summary>.*?<\/details>/s, '');
-    assert.equal(visible.split('允许测试窗口').length - 1, open ? 0 : 1);
+    assertWaitingStatus(html);
+    assert.match(html, /<div\b(?=[^>]*data-disclosure-row)(?=[^>]*role="button")(?=[^>]*tabindex="0")(?=[^>]*aria-expanded="false")[^>]*>.*?>details</is);
+    assert.equal(html.split('允许测试窗口').length - 1, open ? 0 : 1);
+    assert.equal(html.split('只操作测试数据。').length - 1, open ? 0 : 1);
   }
 });
 
@@ -172,13 +178,15 @@ test('a complete instruction already on its own line needs just the waiting labe
   const html = renderTail(turn, { turn: 1, action });
   assert.equal(html.split(action).length - 1, 1);
   assert.match(html, /data-dsh-goal-wait-action="1"/);
+  assertWaitingStatus(html);
+  assert.doesNotMatch(html, /data-disclosure-row|<details/);
 });
 
 test('a different required phrase or an incidental quote keeps the instruction visible', () => {
   const notice = { turn: 1, action: '请回复“允许测试窗口”。' };
   for (const text of ['请回复“允许另一个窗口”。', '文档中写了“允许测试窗口”。', '请回复“允许测试窗口 ”。', '请不要回复“允许测试窗口”。']) {
     const html = renderTail(project('wait_goal', text).turn, notice);
-    assert.doesNotMatch(html, /<details/);
+    assert.doesNotMatch(html, /data-disclosure-row|<details/);
     assert.ok(html.includes(notice.action));
   }
 });
@@ -187,7 +195,7 @@ test('when the reply just asks for confirmation the action scope stays visible',
   const { turn } = project('wait_goal', '检查通过。\n\n请回复“允许测试窗口”即可继续。');
   const notice = { turn: 1, action: '请在这里回复“允许测试窗口”，只操作测试数据。' };
   const html = renderTail(turn, notice);
-  assert.doesNotMatch(html, /<details/);
+  assert.doesNotMatch(html, /data-disclosure-row|<details/);
   assert.equal(html.split('允许测试窗口').length - 1, 1);
   assert.match(html, /只操作测试数据。/);
 });
@@ -195,7 +203,7 @@ test('when the reply just asks for confirmation the action scope stays visible',
 test('deduplication never leaves a dangling sentence or removes the object of a prerequisite', () => {
   const { turn } = project('wait_goal', '已就绪。\n回复“继续”。');
   const html = renderTail(turn, { turn: 1, action: '请回复“继续”即可。' });
-  assert.doesNotMatch(html, /<\/strong>　即可/);
+  assert.doesNotMatch(html, /即可/);
   const action = '回复“继续”前请先核对窗口。';
   assert.ok(renderTail(turn, { turn: 1, action }).includes(action));
 });

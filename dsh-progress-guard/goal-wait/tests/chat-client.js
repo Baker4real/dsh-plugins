@@ -13,7 +13,7 @@ const { renderToStaticMarkup } = profile('react-dom/server');
 
 // Load the installed Chat and Markdown bundles in the existing SSR fixture.
 // Only the shell services outside the assistant's text path are fixtures.
-function assistantEntry() {
+function loadChat() {
   const root = process.env.DSH_GOAL_WAIT_DSH_ROOT || 'D:/Users/WINDOWS/AppData/Local/Programs/DeepSeek Harness/resources/app.asar/dsh';
   const chat = process.env.DSH_GOAL_WAIT_CHAT_PACKAGE || join(root, 'node_modules/@deepseek-ai/dsh-client-ui-chat');
   const snapshot = value => ({ getSnapshot: () => value, subscribe: () => () => {} });
@@ -56,16 +56,36 @@ function assistantEntry() {
     },
   });
   assert.ok(entry, 'Chat must supply the assistant renderer');
-  return entry;
+  return { assistant: entry, primitives: modules.get('@deepseek-ai/dsh-client-ui-primitives') };
 }
 
-let assistant;
-export function renderTail(turn, notice, settings = { foldedReplies: 'final' }, open = false) {
-  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+let chat;
+export function loadPrimitives() {
+  return (chat ??= loadChat()).primitives;
+}
+
+// React SSR needs a server snapshot for Client-only external stores. Use the
+// same isolated snapshot on both paths unless the plugin supplies its own.
+export function loadSlotPlugin(source, expectedId) {
   let module;
   runInNewContext(source, { window: { __ModuleLoader__: { load(entry) { module = entry; } } } });
-  assert.equal(module.id, '@local/dsh-goal-wait');
-  const plugin = module.factory(name => { assert.equal(name, 'react'); return profile(name); });
+  assert.equal(module.id, expectedId);
+  const react = profile('react');
+  return module.factory(name => {
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return loadPrimitives();
+    assert.equal(name, 'react');
+    return { ...react, useSyncExternalStore: (subscribe, read, server = read) =>
+      react.useSyncExternalStore(subscribe, read, server) };
+  });
+}
+
+export function renderSlot(component, props) {
+  return renderToStaticMarkup(createElement(component, props));
+}
+
+export function createTail(turn, notice, settings = { foldedReplies: 'final' }, open = false) {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const plugin = loadSlotPlugin(source, '@local/dsh-goal-wait');
   const entries = [];
   const slot = 'conversation.chat.turnTail';
   const nodeSlot = 'conversation.chat.node';
@@ -74,7 +94,7 @@ export function renderTail(turn, notice, settings = { foldedReplies: 'final' }, 
     slots: {
       inject(key, bind) { assert.ok([slot, nodeSlot].includes(key)); bind(); },
       register(options, component) { entries.push({ options, component }); },
-      entriesOfSlot(name) { assert.equal(name, nodeSlot); return [assistant ??= assistantEntry()]; },
+      entriesOfSlot(name) { assert.equal(name, nodeSlot); return [(chat ??= loadChat()).assistant]; },
     },
     effect(start) { start(); },
     uiConversation: { events: { register(entry) { assert.equal(definition, undefined); definition = entry; } } },
@@ -83,11 +103,11 @@ export function renderTail(turn, notice, settings = { foldedReplies: 'final' }, 
   plugin.apply(ctx);
   assert.equal(entries.length, 2);
   const { options, component } = entries.find(entry => entry.options.name === slot);
-  assert.equal(options.id, module.id);
-  const tail = renderToStaticMarkup(createElement(component, {
+  assert.equal(options.id, '@local/dsh-goal-wait');
+  const tail = createElement(component, {
     turn,
     useProjection(key) { assert.equal(key, 'localGoalWait'); return notice; },
-  }));
+  });
   const reply = entries.find(entry => entry.options.name === nodeSlot);
   assert.equal(reply.options.key, 'local-goal-wait-reply');
   assert.equal(definition.kind, reply.options.key);
@@ -101,10 +121,14 @@ export function renderTail(turn, notice, settings = { foldedReplies: 'final' }, 
   assert.equal(node.groupTree, 'turn');
   assert.equal(node.anchorSeq, turn.end.seq);
   const spec = turn.data?.get('turn-process');
-  const html = renderToStaticMarkup(createElement(reply.component, {
+  const response = createElement(reply.component, {
     node, turnProcess: spec && { open, spec, foldable: false },
     sessionId: 'fixture', useContextMenu: () => ({}), useTurnData: key => turn.data.get(key),
     usePresentation: select => select({ foldCompletedTurns: settings.transcriptView !== 'verbose', ...settings }),
-  }));
-  return html + tail;
+  });
+  return createElement(profile('react').Fragment, null, response, tail);
+}
+
+export function renderTail(...args) {
+  return renderToStaticMarkup(createTail(...args));
 }

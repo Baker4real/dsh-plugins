@@ -63,6 +63,8 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens))
 
 输入框下方会区分「已达阈值」「正在压缩」「上次压缩失败」「等待重试」和「可重试」。等待期间点开可查看估计还需增加的用量，空闲时可以发送 `/compact`。仅有历史失败记录时不推断正在等待。保存阈值不会主动发起压缩。
 
+余量插件 1.5.1 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
+
 Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，使用 `contextPressure` 的用量和模型上限刷新余量。窗口未知或预算无效时不显示百分比，关闭自动压缩或预设没有本地引擎时不显示控件。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
 
 ## 每日更新工具守卫
@@ -129,6 +131,6 @@ DSH 内使用现有 Host `Source.searchFile`。Codex 未暴露该 Provider 时�
 - `node scripts/dsh-desktop.mjs projections --session $env:DSH_SESSION_ID` 精确读取当前会话缓存。`matched=0` 表示未命中，勿改用最新会话代替。`compactionVersion` 只说明该缓存最近写入的投影版本。第 5 版不缓存阈值，确认设定看页面 `data-compaction-configured` 和作用域。压缩结果按[历史事务](#排查长会话反复压缩)复查。批量排查可省略 `--session`，按需加 `--since <ISO 时间>` 和 `--limit 1..50`。
 - 新会话：安装 `smoke/` 下的一次性 bundle，读取 `D:/agents/run-evidence/dsh-compaction-256k/smoke-result.json`，然后移除 smoke bundle。结果覆盖 Host 引擎、真实 `compactionSettings` 投影，以及紧凑 Inspect 相对原工具的字符缩减；任一失败都不能验收。
 - Retro Host 回归：`smoke/retro/` 新建独立 Agent，不向模型发请求。验证原生技能目录、完整正文→重复短回执→显式重载、原生定义身份及命令预检正负控制，结果写入 `D:/agents/run-evidence/dsh-compaction-256k/retro-smoke.json`。通过 `plugin_manager` 安装后读取结果，再移除 fixture。只有本次 `status: pass` 表示通过。fixture 是一次性验收工具，省略库存 locale 和图标。
-- 真实 UI 在 Desktop 用 `Page.inspect` 确认实际 origin/path，再在同一会话用 `dsh_page` 分别查 `button[data-compaction-state]` 和已打开的 `dialog[open] [data-compaction-editor=session]`。有授权的浏览器测试页通过已连接的本机代理运行 `node smoke/ui-smoke.mjs <origin/path> --scope global --thresholdK 256`，需唯一页面、已有用量且余量可见。统计栏换样式时，移开指针并加 `--typography`，与同栏原生上下文按钮比较字体、字号、字重、行高及常态颜色。打开弹窗后加 `--dialog` 检查模式、数值、按钮同排。脚本只读，不打开页面或记录聊天内容。验证保存时，在隔离会话保存自定义值，重载后用 `--scope session --thresholdK <值>` 回读，再确认另一个会话未变，最后恢复原设置。
+- 真实 UI 在 Desktop 用 `Page.inspect` 确认实际 origin/path，再在同一会话用 `dsh_page` 分别查 `button[data-compaction-state]` 和已打开的 `[role=dialog][aria-modal=true] [data-compaction-editor=session]`。有授权的浏览器测试页通过已连接的本机代理运行 `node smoke/ui-smoke.mjs <origin/path> --scope global --thresholdK 256`，需唯一页面、已有用量且余量可见。统计栏换样式时，移开指针并加 `--typography`，与同栏原生上下文按钮比较字体、字号、字重、行高及常态颜色。打开弹窗后加 `--dialog` 检查模式、数值、按钮同排。脚本只读，不打开页面或记录聊天内容。验证保存时，在隔离会话保存自定义值，重载后用 `--scope session --thresholdK <值>` 回读，再确认另一个会话未变，最后恢复原设置。
 
 完整维护步骤见 `D:/Codex/.codex/docs/agent-guidance/host-runbook/dsh-compaction.md`。

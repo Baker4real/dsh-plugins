@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Compaction remaining meter",
-    "description": "See remaining capacity, compaction progress, failures and retry conditions. Click to preview a session limit or follow the global setting. Requires Configurable threshold compaction."
+    "description": "See remaining capacity, compaction progress, failures and retry conditions. Open the status below the composer to follow the global limit or preview and save a custom session limit. Requires Configurable threshold compaction."
   }
 }

@@ -14,6 +14,8 @@
 
 已有入口也可查询 Host `Inspect.providers`、`Inspect.provider`。Service 的精确声明使用 `Inspect.method`；ASAR 源码位置与局部匹配使用 `SourceNav`。只在确需类型时请求 `includeTypes`，不重复加载全量 Provider schema。Provider 只能读，不能通过它调用业务操作。
 
+找控件时先用 Client `Runtime.status` 核对插槽和注册包，再用 Host `SourceNav.slot` 查归属。共享控件查 `@deepseek-ai/dsh-client-ui-primitives` 的 `README.zh.md` 组件目录和 `SourceNav.resolve` 的 `entry: "./client"`。用 `SourceNav.search` 在 `src/client/index.ts` 定位具体导出。目录、类型文件和实际模块可能不同，按[桌面兼容矩阵](../../DESKTOP_COMPATIBILITY.md#检查入口)用安装版验证。
+
 ## 变更生效预检
 
 移除或重新启用现有插件前，通过 `dsh_inspect` 或 `cordis_inspect` 的 `query` 调用 Host `Deployment.preflight`。首次安装没有已装目录，先核对候选清单和兼容范围。下例适用于已有安装。
@@ -48,6 +50,8 @@ Web 使用 runtime context 当前给出的 GUI 地址，不保存固定端口，
 将示例端口替换成当前地址。`active: true` 在一次原子快照中读取当前主会话，不必先查 Runtime.status 再传 sessionId；只有无活动主会话时才返回 not-ready。需要指定其他主会话时，去掉 active 并显式传 sessionId。检查返回 `pageId`、`documentId`、`graphRevision`、实际模块 revision 和结构化元素状态；不返回 DOM 正文或 URL 中的凭据。`expectNoRenderErrors: true` 另要求当前会话没有 RenderBoundary 错误，结果见 `verification.renderErrors`。
 
 确需刷新时，在 `action: "reload"` 中带上上述完整身份；调用本身有副作用，应在本次用户授权范围内。工具只向匹配的页面发固定 reload 命令，不发送按键、不导航、不打开替代页面。命令 ack 只代表接受；新文档回执和再次检查通过后，结果才是 `verified`。页面、会话或模块代次变化时拒绝旧身份。
+
+仅在获准操作的页面验证点击。`action: "click"` 使用刚取得的页面身份、`selector` 和 `elementToken`，以 `verifySelector` 和 `expectedVisible` 验证结果。`expectedExpanded` 和 `expectNoRenderErrors` 留给点击前后的 `inspect`。回执不明确时先重新检查页面状态。
 
 验收可见控件时，传精确 `packageName`、唯一 `selector` 和 `expectNoRenderErrors: true`。回执分别记录 `verification.moduleLoaded`（Client 模块已实例化）、`elementMounted`（能匹配元素）和 `elementVisibleInViewport`（唯一匹配项在视口可见）。例如已挂载但还在视口外，必须报告可见性未通过。只在 `moduleLoaded: true`、元素断言和 `verification.passed: true` 时确认可见验收通过；`null` 表示未观察，不能算通过。
 

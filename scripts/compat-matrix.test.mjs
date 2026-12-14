@@ -51,6 +51,18 @@ test('distinct desktop bundles load their declared patches under the target SDK'
   }
 });
 
+test('a Client using shared controls must declare its renderer dependency', () => {
+  const shared = '@deepseek-ai/dsh-client-ui-primitives';
+  for (const dir of ['dsh-compaction-256k/context-meter', 'dsh-progress-guard/goal-wait']) {
+    const row = bundles.find(row => row.dir === dir);
+    const manifest = readManifest(row.dir);
+    const client = manifest.dsh.client;
+    assert.ok(client.inject.includes(shared), row.name);
+    client.inject = client.inject.filter(name => name !== shared);
+    assert.throws(() => checkBundle(row, manifest, boot), /dsh\.client\.inject.*ui-primitives/, row.name);
+  }
+});
+
 test('both Inspect bundles must ship their own projection helper, even when linked locally', () => {
   for (const dir of ['dsh-compaction-256k', 'dsh-progress-guard/devtools']) {
     const row = bundles.find(entry => entry.dir === dir);

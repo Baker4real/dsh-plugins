@@ -64,7 +64,18 @@ export function checkBundle(row, manifest, boot) {
   distributed(patch);
   distributed(manifest.exports['.']);
   for (const helper of row.helpers ?? []) distributed(helper);
-  if (client) distributed(manifest.exports['./client']);
+  if (client) {
+    const entry = manifest.exports['./client'];
+    distributed(entry);
+    // The Host peer check excludes ./client. The renderer resolves this import
+    // from its module table, including the package-root alias used by older builds.
+    const source = readFileSync(join(directory, entry), 'utf8');
+    if (/\brequire\s*\(\s*['"]@deepseek-ai\/dsh-client-ui-primitives(?:\/client)?['"]\s*\)/u.test(source)) {
+      const shared = '@deepseek-ai/dsh-client-ui-primitives';
+      const injected = manifest.dsh.client.inject;
+      assert.ok(Array.isArray(injected) && injected.includes(shared), `${name}: dsh.client.inject must include ${shared}`);
+    }
+  }
   const inserted = boot.loadOverlayPatches('dsh', join(directory, patch)).flatMap(p => p.insert ?? []);
   assert.ok(inserted.length, `${name}: no inserted plugins`);
   for (const entry of inserted) {

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-goal-wait",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "Persist goal waits and resume once on a human reply (optionally exact) or a verified receipt.",
@@ -15,6 +15,6 @@
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-chat"] }
+    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-chat", "@deepseek-ai/dsh-client-ui-primitives"] }
   }
 }
