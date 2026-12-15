@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkPins, dshPins, readManifest, root, target } from './compat-matrix.mjs';
 import { verifyWorkspace } from './compat-inputs.mjs';
+import { runGroups } from './compat-groups.mjs';
 
 const { values } = parseArgs({ options: { desktop: { type: 'boolean' }, 'reliability-pins': { type: 'boolean' } } });
 const compaction = 'dsh-compaction-256k';
@@ -13,16 +14,16 @@ const progress = 'dsh-progress-guard';
 const choices = 'dsh-genui-choices';
 const url = path => pathToFileURL(join(root, path)).href;
 
-function run(args, dir = '.', executable = process.execPath, env = process.env) {
+function run(args, dir = '.') {
   console.log(`[compat] ${dir}: ${args.join(' ')}`);
-  const childEnv = { ...env };
+  const childEnv = { ...process.env };
   delete childEnv.NODE_TEST_CONTEXT;
-  execFileSync(executable, args, { cwd: join(root, dir), env: childEnv, stdio: 'inherit', windowsHide: true });
+  execFileSync(process.execPath, args, { cwd: join(root, dir), env: childEnv, stdio: 'inherit', windowsHide: true });
 }
 
 function portable(checkpoint) {
   console.log(`[compat] SDK ${target}; Desktop/ASAR, native drivers, live UI and Goal driver NOT tested`);
-  run(['--test', 'scripts/compat-matrix.test.mjs', 'scripts/compat-report.test.mjs']);
+  run(['--test', 'scripts/compat-matrix.test.mjs', 'scripts/compat-report.test.mjs', 'scripts/compat-groups.test.mjs']);
   run(['tests/choices.mjs', '--portable'], choices);
   checkpoint('before SDK tests');
   const sdk = ['--import', url('scripts/compat-sdk.mjs')];
@@ -44,18 +45,19 @@ function desktop(checkpoint) {
     DSH_GOAL_WAIT_DSH_ROOT: join(resources, 'app.asar/dsh') };
   const electron = { ...env, ELECTRON_RUN_AS_NODE: '1', DSH_CHECK_LOADER: '1', DSH_CHECK_RESOURCES: resources };
   const loader = ['--import', url(`${progress}/scripts/check-runtime.mjs`)];
-  run([...loader, 'scripts/compat-desktop.mjs'], '.', exe, electron);
-  run(['tests/choices.mjs', '--desktop'], choices, exe, electron);
-  run(['scripts/preset-sync.mjs', 'check', '--resources', resources], compaction, process.execPath, env);
-  run([...loader, '--test', 'tests/compaction.test.js', 'tests/context-meter.test.js'], compaction, exe, electron);
-  run([...loader, '--test', 'tests/plugin-manager.integration.js'], compaction, exe, electron);
-  run([...loader, '--test', 'tests/*.test.js'], reliability, exe, electron);
-  run([...loader, '--test', 'tests/apply-patch.integration.js'], 'dsh-skills-root-guard', exe, electron);
-  run([...loader, '--test', 'tests/job-list-native.integration.js', 'tests/ptc.integration.js'], `${compaction}/daily-update-guards`, exe, electron);
-  for (const dir of [progress, `${progress}/devtools`, `${progress}/goal-wait`]) {
-    checkpoint(`before ${dir}`);
-    run(['scripts/check.mjs'], dir, process.execPath, env);
-  }
+  const asar = { executable: exe, env: electron };
+  const tests = (name, dir, ...files) => ({ name, dir, ...asar, args: [...loader, '--test', ...files] });
+  return runGroups([
+    { name: 'desktop-sdk', ...asar, args: [...loader, 'scripts/compat-desktop.mjs'] },
+    { name: 'genui-choices', dir: choices, ...asar, args: ['tests/choices.mjs', '--desktop'] },
+    { name: 'presets', dir: compaction, env, args: ['scripts/preset-sync.mjs', 'check', '--resources', resources] },
+    tests('compaction', compaction, 'tests/compaction.test.js', 'tests/context-meter.test.js'),
+    tests('plugin-manager', compaction, 'tests/plugin-manager.integration.js'),
+    tests('reliability', reliability, 'tests/*.test.js'),
+    tests('skills-root', 'dsh-skills-root-guard', 'tests/apply-patch.integration.js'),
+    tests('daily-update', `${compaction}/daily-update-guards`, 'tests/job-list-native.integration.js', 'tests/ptc.integration.js'),
+    ...[progress, `${progress}/devtools`, `${progress}/goal-wait`].map(dir => ({ name: dir, dir, env, args: ['scripts/check.mjs'] })),
+  ], checkpoint, group => console.error(`[compat] ${group.name}: ${group.status}`, group.reason ?? ''));
 }
 
 if (values['reliability-pins']) {
@@ -64,4 +66,8 @@ if (values['reliability-pins']) {
   assert.ok(pins['@deepseek-ai/dsh-llm'] && pins['@deepseek-ai/dsh-tool-fs-search'], 'Missing reliability SDK pins');
   checkPins(reliability, pins, target);
   console.log(`[compat] ${reliability} installed test SDKs: ${JSON.stringify(pins)}; Desktop target ${target} NOT tested here`);
-} else verifyWorkspace(root, values.desktop ? desktop : portable);
+} else if (values.desktop) {
+  const report = verifyWorkspace(root, desktop);
+  console.log(JSON.stringify(report));
+  if (report.failed) process.exitCode = 1;
+} else verifyWorkspace(root, portable);

@@ -27,7 +27,7 @@ intent: 汇集本地维护的 DSH 插件源码，说明各目录、检查与安�
 
 使用 Harness 的 `plugin_manager` 安装各包目录。部分目录下的子 bundle 需要独立安装；所需宿主版本和实际检查命令见对应 README。`@local/*` 包名和 `private: true` 保留其本地安装语义，不表示 GitHub 仓库是私有的，也不发布 npm 包。
 
-插件已启用但未运行时，先用 `plugin_manager.list_bundles` 按包名查兼容性，再分别核对 Host 激活与 Client 实际加载；开关打开只表示选中。链接安装的应用与验收见 [已安装插件的小改动](dsh-progress-guard/docs/plugin-small-change.md)。
+插件已启用但未运行时，按[兼容矩阵](DESKTOP_COMPATIBILITY.md#检查入口)查版本拒绝、Host 激活和 Client 注册。开关打开只表示选中。链接安装的应用与验收见[已安装插件的小改动](dsh-progress-guard/docs/plugin-small-change.md)。
 
 ## 生图工作台的两个版本
 
