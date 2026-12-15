@@ -6,6 +6,8 @@
 
 ## 复验
 
+宿主升级或重打补丁前，先查 npm 上游最新版（`& 'D:\Codex\.codex\scripts\Get-DshNpmMetadata.ps1' -PackageName '@changfenhuang/dsh-genui'`），确认上游是否已发布原生适配目标 DSH 或修复分组提交的新版本，避免基于旧版本重复构建。
+
 在本目录用 Node 24.22.3、pnpm 11.28.5、Git 和 tar 运行：
 
 ```sh
@@ -23,4 +25,4 @@ pnpm run check
 
 经授权后，将输出的 tgz 作为持久安装源保留在构建缓存之外，通过 `plugin_manager` 安装。不要直接链接构建目录：链接与归档的依赖解析不同，可能让其他插件失去 React。安装后在实际 profile 跑 `pnpm peers check`，核对客户端摘要和页面 revision，按管理器提示重启。用获准的测试会话确认只收到一条消息，气泡按组显示，两项都要检查。
 
-回滚时通过管理器恢复与目标宿主兼容的旧归档（如面向 `0.3.0-rc.2` 的 `0.18.0-submit.3` 或 npm 原版 `0.18.2`）。旧归档 `0.18.0-submit.2`、`0.18.0-submit.1` 和 npm 原版 `0.18.0` 均未声明支持 DSH `0.3.0-rc.2`。升级前先在新版原包重试。本补丁独立于 `patchedDependencies`，不能直接套到新版。不要回收 profile 正在引用的归档。
+回滚时通过管理器恢复与目标宿主兼容的旧归档（如面向 `0.3.0-rc.2` 的 `0.18.0-submit.3` 或 npm 原版 `0.18.2`）。旧归档 `0.18.0-submit.2`、`0.18.0-submit.1` 和 npm 原版 `0.18.0` 均未声明支持 DSH `0.3.0-rc.2`。本补丁独立于 `patchedDependencies`，不能直接套到新版。不要回收 profile 正在引用的归档。

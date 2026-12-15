@@ -83,3 +83,39 @@ export function checkBundle(row, manifest, boot) {
     distributed(manifest.exports[`.${entry.name.slice(name.length)}`]);
   }
 }
+
+export function checkCleanLfDiff(text, label = 'patch') {
+  assert.ok(!text.includes('\r'), `${label}: contains CR/CRLF; regenerate with git -c core.autocrlf=false`);
+  for (const section of text.split(/^diff --git /m).slice(1)) {
+    const lines = section.split('\n');
+    const header = lines[0];
+    if (lines.some(line => line === '--- /dev/null' || line === '+++ /dev/null')) continue;
+    const hunks = [];
+    let current = null;
+    for (const line of lines.slice(1)) {
+      const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+      if (match) {
+        current = {
+          oldStart: Number(match[1]),
+          oldCount: match[2] === undefined ? 1 : Number(match[2]),
+          newCount: match[4] === undefined ? 1 : Number(match[4]),
+          context: 0,
+          removed: 0,
+          added: 0,
+        };
+        hunks.push(current);
+      } else if (current) {
+        if (line.startsWith(' ')) current.context++;
+        else if (line.startsWith('-')) current.removed++;
+        else if (line.startsWith('+')) current.added++;
+      }
+    }
+    if (hunks.length === 1) {
+      const [h] = hunks;
+      assert.ok(
+        !(h.oldStart === 1 && h.oldCount >= 10 && h.context === 0 && h.removed === h.oldCount && h.added === h.newCount),
+        `${label}: ${header} looks like a full-file rewrite (0 context lines over ${h.oldCount} lines); check line endings`,
+      );
+    }
+  }
+}

@@ -41,7 +41,10 @@ function build(config) {
 manifest.version = '0.18.2-submit.1';
 writeFileSync(join(pkg, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 
-const apply = patch => run(root, 'git', ['apply', '--no-index', '-p2', '--directory=' + target, patch]);
+const apply = patch => {
+  assert.ok(!readFileSync(join(root, patch)).includes(13), `${patch}: contains CR/CRLF; regenerate with git -c core.autocrlf=false`);
+  run(root, 'git', ['-c', 'core.autocrlf=false', 'apply', '--no-index', '-p2', '--directory=' + target, patch]);
+};
 apply('patches/genui-submit-0.18.2-react19.diff');
 apply('patches/genui-submit-0.18.2.diff');
 for (const name of ['client-only.ts', 'submit-test.config.ts', 'submit-test.ts']) {
@@ -58,6 +61,11 @@ assert.deepEqual(changed, [
   'src/client/blocks/charts.tsx', 'src/client/blocks/forms.tsx', 'src/client/blocks/map.tsx',
   'src/client/blocks/render-node.tsx', 'src/client/dom-fence.tsx', 'src/client/i18n/en.ts', 'src/client/i18n/zh.ts',
 ]);
+for (const file of changed) {
+  if (!readFileSync(join(source, file)).includes(13)) {
+    assert.ok(!readFileSync(join(pkg, file)).includes(13), `${file}: introduced CR/CRLF during patch/build`);
+  }
+}
 if (desktop) run(here, process.execPath, ['desktop.mjs', pkg]);
 const client = join(pkg, 'lib/client.js');
 const script = readFileSync(client, 'utf8');

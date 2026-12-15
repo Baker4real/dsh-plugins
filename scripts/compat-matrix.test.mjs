@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join, posix } from 'node:path';
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { checkStableInputs } from './compat-inputs.mjs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { bundles, checkBundle, checkPins, dshPins, readManifest, root, target } from './compat-matrix.mjs';
+import { bundles, checkBundle, checkCleanLfDiff, checkPins, dshPins, readManifest, root, target } from './compat-matrix.mjs';
 import { preCommitPlan } from './pre-commit.mjs';
 
 const sdk = createRequire(join(root, 'dsh-compaction-256k/package.json'));
@@ -151,4 +151,40 @@ test('do not certify a moving set of inputs; keep the original error on failure'
   assert.throws(() => check(() => { files = ['entry.js', 'other.js']; }), /inputs changed.*other.js/);
   assert.throws(() => check(() => { files = ['entry.js']; }), /inputs changed.*other.js/);
   assert.throws(() => check(() => { writeFileSync(a, 'third'); throw new Error('test failed'); }), /test failed/);
+});
+
+test('tracked patches stay LF-only and reject whole-file line-ending rewrites', () => {
+  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'patches/*.diff'],
+    { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
+  assert.ok(tracked.includes('patches/genui-submit-0.18.2.diff'));
+  assert.ok(tracked.includes('patches/genui-submit-0.18.2-react19.diff'));
+  for (const file of tracked) {
+    checkCleanLfDiff(readFileSync(join(root, file), 'utf8'), file);
+  }
+  assert.throws(
+    () => checkCleanLfDiff('diff --git a/x.css b/x.css\r\n--- a/x.css\r\n+++ b/x.css\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n', 'crlf.diff'),
+    /CR\/CRLF/,
+  );
+  const oldLines = Array.from({ length: 12 }, (_, i) => `-line ${i}`).join('\n');
+  const newLines = Array.from({ length: 12 }, (_, i) => `+line ${i}`).join('\n');
+  const wholeFileRewrite = [
+    'diff --git a/src/a.css b/src/a.css',
+    '--- a/src/a.css',
+    '+++ b/src/a.css',
+    '@@ -1,12 +1,12 @@',
+    oldLines,
+    newLines,
+    '',
+  ].join('\n');
+  assert.throws(() => checkCleanLfDiff(wholeFileRewrite, 'rewrite.diff'), /full-file rewrite/);
+  const newFileDiff = [
+    'diff --git a/src/new.ts b/src/new.ts',
+    'new file mode 100644',
+    '--- /dev/null',
+    '+++ b/src/new.ts',
+    '@@ -0,0 +1,12 @@',
+    newLines,
+    '',
+  ].join('\n');
+  checkCleanLfDiff(newFileDiff, 'new-file.diff');
 });
