@@ -12,11 +12,11 @@ const root = resolve(here, '../..');
 const source = realpathSync(join(here, 'node_modules/@changfenhuang/dsh-genui'));
 const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
 assert.equal(manifest.name, '@changfenhuang/dsh-genui');
-assert.equal(manifest.version, '0.18.0');
+assert.equal(manifest.version, '0.18.2');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-assert.equal(digest(join(source, 'lib/client.js')), '35ed1766783032d5955c78d6a92404478b5d49f385520713cc41b7757111361c');
-assert.equal(digest(join(source, 'lib/index.js')), '5caffffc2c75c16ad7f45034db11efd482de2414e5061448617b91454c59d76f');
-assert.equal(digest(join(source, 'package.json')), '1a3c767634de87e18b598acead25076b1721f5db1109e1701425d28b97a98e5d');
+assert.equal(digest(join(source, 'lib/client.js')), '3066ead3c9591afb081ef6267db4a0db4ad6d461b6a83637f6a2897452043490');
+assert.equal(digest(join(source, 'lib/index.js')), '30fad195e2200cca14659bedb35fe6e556c87f6574d6889466740f03e6d48390');
+assert.equal(digest(join(source, 'package.json')), '2607ca5ea90ae0ee8e3a355c086d1960390911718d65a1217fb5913de315e1b3');
 
 // Always work on a fresh copy: package managers can hard-link the installed files.
 const cache = join(here, '.cache');
@@ -36,30 +36,14 @@ const tsdown = join(here, 'node_modules/tsdown/dist/run.mjs');
 function build(config) {
   run(pkg, process.execPath, [tsdown, '--config', join(work, config), '--no-clean', '--log-level', 'warn']);
 }
-// Compare like-for-like builds, then carry only the verified import change to published bytes.
-copyFileSync(join(here, 'host-only.ts'), join(work, 'host-only.ts'));
-const host = join(pkg, 'lib/index.js');
-const migrateStore = text => text.replace('import("@deepseek-ai/dsh-session")', 'import("@deepseek-ai/dsh-session-store")');
-build('host-only.ts');
-const control = readFileSync(host, 'utf8');
-const apply = patch => run(root, 'git', ['apply', '--no-index', '-p2', '--directory=' + target, patch]);
-apply('patches/genui-submit-0.18.0-dsh-0.3.diff');
-// This local build uses the split session-store API. Keep the older release as the rollback source.
-manifest.version = '0.18.0-submit.3';
-manifest.engines.dsh = '0.3.0-rc.2';
-for (const name of Object.keys(manifest.peerDependencies)) {
-  if (name.startsWith('@deepseek-ai/dsh-')) manifest.peerDependencies[name] = manifest.engines.dsh;
-}
-manifest.peerDependencies['@deepseek-ai/dsh-session-store'] = manifest.engines.dsh;
-manifest.peerDependenciesMeta['@deepseek-ai/dsh-session-store'] = { optional: true };
+// Upstream 0.18.2 ships native DSH 0.3 / dsh-session-store host support and peer ranges.
+// Keep lib/index.js, engines, and all peerDependencies verbatim; only rebuild the client.
+manifest.version = '0.18.2-submit.1';
 writeFileSync(join(pkg, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
-build('host-only.ts');
-assert.ok(control !== migrateStore(control) && readFileSync(host, 'utf8') === migrateStore(control),
-  'Rebuilding the patched source changed more than the native session-store import');
-writeFileSync(host, migrateStore(readFileSync(join(source, 'lib/index.js'), 'utf8')));
 
-// The client patch adds UI strings to dictionaries also imported by the host.
-apply('patches/genui-submit-0.18.0.diff');
+const apply = patch => run(root, 'git', ['apply', '--no-index', '-p2', '--directory=' + target, patch]);
+apply('patches/genui-submit-0.18.2-react19.diff');
+apply('patches/genui-submit-0.18.2.diff');
 for (const name of ['client-only.ts', 'submit-test.config.ts', 'submit-test.ts']) {
   copyFileSync(join(here, name), join(work, name));
 }
@@ -70,10 +54,9 @@ build('client-only.ts');
 assert.deepEqual(files(), original, 'Only upstream files may ship');
 const changed = original.filter(file => digest(join(pkg, file)) !== digest(join(source, file)));
 assert.deepEqual(changed, [
-  'lib/client.js', 'lib/index.js', 'package.json', 'src/client/GenuiBlock.module.css', 'src/client/action-context.ts',
+  'lib/client.js', 'package.json', 'src/client/GenuiBlock.module.css', 'src/client/action-context.ts',
   'src/client/blocks/charts.tsx', 'src/client/blocks/forms.tsx', 'src/client/blocks/map.tsx',
   'src/client/blocks/render-node.tsx', 'src/client/dom-fence.tsx', 'src/client/i18n/en.ts', 'src/client/i18n/zh.ts',
-  'src/plugin/dsh-go-native.ts',
 ]);
 if (desktop) run(here, process.execPath, ['desktop.mjs', pkg]);
 const client = join(pkg, 'lib/client.js');

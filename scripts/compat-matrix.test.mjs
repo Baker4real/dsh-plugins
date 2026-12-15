@@ -95,7 +95,7 @@ test('actual SDK packages must match the pins, not just the target printed by th
 test('the hook routes deleted files and both sides of a move without probing the working tree', () => {
   const commands = paths => preCommitPlan(paths).map(step => step.args.join(' '));
   assert.ok(commands(['dsh-genui-choices/client.js']).includes('scripts/check-compat.mjs'));
-  for (const file of ['patches/genui-submit-0.18.0.diff', 'patches/genui-submit-0.18.0-dsh-0.3.diff', 'patches/genui-submit/verify.cjs']) {
+  for (const file of ['patches/genui-submit-0.18.2.diff', 'patches/genui-submit-0.18.2-react19.diff', 'patches/genui-submit/verify.cjs']) {
     assert.ok(commands([file]).includes('scripts/check-compat.mjs'), file);
   }
   assert.ok(commands(['new-unlisted-bundle/package.json']).includes('scripts/check-compat.mjs'));

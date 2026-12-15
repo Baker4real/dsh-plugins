@@ -4,12 +4,12 @@
 
 仅通过 DSH 的 `uiConversation.userText` 规则提供显示文本。原始消息、模型输入和复制原文等读取原始记录的功能保持不变。没有新增模型请求。停用插件即可恢复原文。
 
-匹配 GenUI 0.18.0 的中英文标准回传。分组提交只简化已答数、总数和答案组数相同的纯选择记录。追加说明、混合输入表单、其他动作或未识别的格式原样显示。手动粘贴与标准回传逐字相同的完整消息也会被识别。
+匹配 GenUI 0.18.x（已验 0.18.0 / 0.18.2）的中英文标准回传。分组提交只简化已答数、总数和答案组数相同的纯选择记录。追加说明、混合输入表单、其他动作或未识别的格式原样显示。手动粘贴与标准回传逐字相同的完整消息也会被识别。
 
 ## 排查提交与回显
 
 1. **没有新消息**：先对照目标会话的入站记录。独立选择提交的是 `question / selected / mode`；多题共用按钮发送 `type: submit` 和 `answers`。已选数只表示本地填写进度。使用明确的会话 ID 检查按钮的 `:enabled`、可见性与命中状态；切换会话后等选择恢复再判断。不要代用户点击。
-2. **按钮可点却没收到**：原版 0.18.0 从 `SubmitNode` 或 `ChoicesNode` 追到 `sendActionForBlock` 和 `sendInlineGenuiAction`。使用[分组提交补丁](../patches/genui-submit/README.md)的内联表单则核对 `createInlineSubmit` 的会话绑定和发送回执。只记录状态，不记录回答正文。
+2. **按钮可点却没收到**：原版 0.18.x 从 `SubmitNode` 或 `ChoicesNode` 追到 `sendActionForBlock` 和 `sendInlineGenuiAction`。使用[分组提交补丁](../patches/genui-submit/README.md)的内联表单则核对 `createInlineSubmit` 的会话绑定和发送回执。只记录状态，不记录回答正文。
 3. **有消息却显示协议文本**：核对已安装 GenUI 的 `src/client/i18n` 模板与 [匹配规则](client.js)。用 `Config.listConfigs` 按包名取实际目录。宿主的用户文本接口在 `@deepseek-ai/dsh-client-ui-conversation` 的 `src/client/contract/user-text.ts` 和 `src/client/user-text/UserText.tsx`，通过 `SourceNav` 查看。Inspect 未列出 `uiConversation` 时直接核对源码，不必接管整个聊天行。
 
 ## 验证
