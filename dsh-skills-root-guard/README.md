@@ -1,6 +1,6 @@
 # Skills Root Guard
 
-`@local/dsh-skills-root-guard` 适配 DSH `0.3.0-rc.1`。Host 的 `tools/pre-execute` 在工具执行前检查 `write`、`edit` 和 `apply_patch` 是否涉及现役 skills 根。拒绝时会提示受管安装入口。指向 `app.asar` 内部的原生 `grep`、`glob` 也会被拦截。
+`@local/dsh-skills-root-guard` 适配 DSH `0.3.0-rc.2`。Host 的 `tools/pre-execute` 在工具执行前检查 `write`、`edit` 和 `apply_patch` 是否涉及现役 skills 根。拒绝时会提示受管安装入口。指向 `app.asar` 内部的原生 `grep`、`glob` 也会被拦截。
 
 - 原生调用和 PTC 的工具子调用都走 Host 管线。补丁使用宿主 `@deepseek-ai/dsh-fs-patch` 的 `parsePatch`，检查新增、修改、删除及移动两端。任一路径命中就拒绝整批。语法错误由官方文件工具报告。
 - 文件工具按当前会话工作目录解析相对路径。独立调用沿用文件提供方的默认目录。检查同时覆盖显示路径与实际路径，包括 junction 下尚未创建的多级目录。

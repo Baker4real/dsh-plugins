@@ -45,8 +45,8 @@ const control = readFileSync(host, 'utf8');
 const apply = patch => run(root, 'git', ['apply', '--no-index', '-p2', '--directory=' + target, patch]);
 apply('patches/genui-submit-0.18.0-dsh-0.3.diff');
 // This local build uses the split session-store API. Keep the older release as the rollback source.
-manifest.version = '0.18.0-submit.2';
-manifest.engines.dsh = '0.3.0-rc.1';
+manifest.version = '0.18.0-submit.3';
+manifest.engines.dsh = '0.3.0-rc.2';
 for (const name of Object.keys(manifest.peerDependencies)) {
   if (name.startsWith('@deepseek-ai/dsh-')) manifest.peerDependencies[name] = manifest.engines.dsh;
 }

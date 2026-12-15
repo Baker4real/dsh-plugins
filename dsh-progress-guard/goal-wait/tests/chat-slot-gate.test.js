@@ -49,7 +49,7 @@ test('missing Chat metadata, source or bundle each names the missing input', t =
 
 test('a Chat marker regression reports test, file, line and a short message without dumping the bundle', t => {
   const sentinel = 'CHAT_BUNDLE_BODY_MUST_NOT_BE_REPORTED';
-  const { packageRoot: root } = fixture(t, `${bundle.replace('data-turn-tail', 'wrong')}${sentinel.repeat(1000)}`, { version: '0.3.0-rc.1' });
+  const { packageRoot: root } = fixture(t, `${bundle.replace('data-turn-tail', 'wrong')}${sentinel.repeat(1000)}`, { version: '0.3.0-rc.2' });
 
   const env = { ...process.env, DSH_GOAL_WAIT_CHAT_PACKAGE: root, ELECTRON_RUN_AS_NODE: '1' };
   delete env.NODE_TEST_CONTEXT;

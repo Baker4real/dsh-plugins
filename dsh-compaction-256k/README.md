@@ -6,7 +6,7 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 ---
 # DSH Compaction 256K
 
-本地插件适配 DeepSeek Harness Desktop 0.3.0-rc.1。五个官方 Agent 预设共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
+本地插件适配 DeepSeek Harness Desktop 0.3.0-rc.2。五个官方 Agent 预设共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
 
 `Source.searchFile` 通过 Host 文件 API 检索当前 DSH 源码根内的单个文件，因此可读取 `app.asar` 内路径；路径逃逸、超过 2 MiB 的文件和超过 100 条返回行均被拒绝或限界。
 
@@ -63,7 +63,7 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens))
 
 输入框下方会区分「已达阈值」「正在压缩」「上次压缩失败」「等待重试」和「可重试」。等待期间点开可查看估计还需增加的用量，空闲时可以发送 `/compact`。仅有历史失败记录时不推断正在等待。保存阈值不会主动发起压缩。
 
-余量插件 1.5.1 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
+余量插件 1.5.2 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
 
 Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，使用 `contextPressure` 的用量和模型上限刷新余量。窗口未知或预算无效时不显示百分比，关闭自动压缩或预设没有本地引擎时不显示控件。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
 

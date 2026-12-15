@@ -1,6 +1,6 @@
 # Daily update guards
 
-独立 Host bundle，适配 DSH `0.3.0-rc.1` 的 `schedule_view`、`schedule_edit`、`pwsh` 和 `job_list`。
+独立 Host bundle，适配 DSH `0.3.0-rc.2` 的 `schedule_view`、`schedule_edit`、`pwsh` 和 `job_list`。
 
 - **Native** 通过 `agent/created` 和 `agents.list()` 为新建、恢复和已存活的 Agent 包装其可见的工具。每个包装闭包调用注册前捕获的原定义，随 Agent 或插件卸载释放。
 - **PTC** 只有 `run_code` 可以直接调用。守卫通过官方 `tools/execute` 预检嵌套调用，通过 `tools/post-execute` 精简 `inspect(task)` 和 `inspect(jobs)` 默认展示，并保留其他插件已作出的拦截、内容和值替换。程序拿到的结构化值遵循官方输出契约，仍有 `task.prompt` 和完整的作业字段。复制对象、单独读取字段或显式输出原文仍可展示完整数据。

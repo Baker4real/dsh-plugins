@@ -1,6 +1,6 @@
 # Harness 开发诊断
 
-1.4.2 适配 Desktop 0.3.0-rc.1。在 `dsh_inspect` 中用 `action: "query"` 指定平台、提供方、方法和输入。以下查询均为只读。
+1.4.3 适配 Desktop 0.3.0-rc.2。在 `dsh_inspect` 中用 `action: "query"` 指定平台、提供方、方法和输入。以下查询均为只读。
 
 | 平台 | 调用 | 用途 |
 | --- | --- | --- |
