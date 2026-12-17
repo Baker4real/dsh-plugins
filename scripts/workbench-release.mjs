@@ -114,7 +114,7 @@ async function inspectAssets(load, version, expected) {
   const html = (await get("index.html")).toString().replace(/<!--[\s\S]*?-->/g, "");
   const scripts = html.match(/<script\s[^>]*>/gi) ?? [];
   const modules = scripts.filter(tag => /\stype="module"/.test(tag));
-  const entry = modules[0]?.match(/\ssrc="\.\/(assets\/index-[\w-]+\.js)"/)?.[1];
+  const entry = modules[0]?.match(/\ssrc="\.\/(assets\/(?:index|main)-[\w-]+\.js)"/)?.[1];
   requireOk(modules.length === 1 && entry, "missing relative module entry");
   const main = (await get(entry)).toString();
   const chunk = main.match(/\bimport\(["']\.\/(App-[\w-]+\.js)["']\)/)?.[1];
@@ -122,7 +122,7 @@ async function inspectAssets(load, version, expected) {
   const ui = `assets/${chunk}`;
   const app = (await get(ui)).toString();
   requireOk(app.includes("GPT Image Playground") && app.includes(JSON.stringify(version)), "UI version mismatch");
-  const refs = Array.from(html.matchAll(/(?:href|src)="\.\/([^"]+)"/g), match => match[1]);
+  const refs = Array.from(html.matchAll(/(?:href|src)="\.\/([^"]+)"/g), match => match[1].endsWith("/") ? `${match[1]}index.html` : match[1]);
   for (const key of new Set([...refs, ...Object.keys(expected ?? {})])) if (!Object.hasOwn(results, key)) await get(key);
   return { results, entry, ui };
 }

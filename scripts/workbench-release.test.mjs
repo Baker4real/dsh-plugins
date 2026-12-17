@@ -91,6 +91,21 @@ test("require a real module entry importing the matching workbench UI", async ()
   await assert.rejects(check(), /module entry/);
 });
 
+test("accept multi-entry main module chunk and relative directory index link", async () => {
+  const files = new Map([
+    ["index.html", Buffer.from(`<script type="module" crossorigin src="./assets/main-abcd1234.js"></script><a href="./en/">English</a>`)],
+    ["en/index.html", Buffer.from(`<html lang="en"></html>`)],
+    ["sw.js", Buffer.from("const CACHE_NAME = 'gpt-image-playground-v0.10.3'")],
+    ["assets/main-abcd1234.js", Buffer.from(`const App = await import("./App-abcd1234.js")`)],
+    ["assets/App-abcd1234.js", Buffer.from(`export default {name:"GPT Image Playground", version:"0.10.3"}`)],
+  ]);
+  const manifest = await verifyAssets(key => files.get(key), "0.10.3");
+  assert.equal(Object.keys(manifest).length, 5);
+  assert.ok(manifest["en/index.html"]);
+  files.delete("en/index.html");
+  await assert.rejects(verifyAssets(key => files.get(key), "0.10.3"), /missing en\/index\.html/);
+});
+
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const read = file => JSON.parse(readFileSync(file, "utf8"));
 
