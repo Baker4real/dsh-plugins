@@ -44,7 +44,7 @@ const targets = [
     name: 'desktop-compatibility (portable SDK)',
     match: file => file.endsWith('/package.json') || bundles.some(({ dir }) => file.startsWith(`${dir}/`))
       || file.startsWith('patches/genui-submit/') || /^patches\/genui-submit-[\w.-]+\.diff$/.test(file)
-      || /^scripts\/(?:.*compat.*|.*matrix.*|pre-commit|check-source)\.mjs$/.test(file)
+      || /^scripts\/(?:.*compat.*|.*matrix.*|dsh-upgrade-probe(?:\.test)?|pre-commit|check-source)\.mjs$/.test(file)
       || file === '.github/workflows/check.yml',
     cwd: root,
     args: ['scripts/check-compat.mjs'],

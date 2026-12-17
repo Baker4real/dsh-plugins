@@ -14,6 +14,6 @@
 
 ## 验证
 
-1.1.2 支持 DSH `0.2.2-rc.5`、`0.3.0-rc.1` 和 `0.3.0-rc.2`。在本目录运行 `node tests/choices.mjs --portable` 检查显示规则。运行 `node tests/choices.mjs --desktop` 使用桌面安装包中的 `UserTextDocument` 检查原文与显示文本，指定 `DSH_DESKTOP_EXE` 或沿用 Harness 的 `DSH_NODE_EXECUTABLE`。用例不连接模型，也不读取会话。升级 DSH 或 GenUI 时须复核回传模板及用户文本接口。
+1.1.3 支持 DSH `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2` 和 `0.3.0-rc.3`。在本目录运行 `node tests/choices.mjs --portable` 检查显示规则。运行 `node tests/choices.mjs --desktop` 使用桌面安装包中的 `UserTextDocument` 检查原文与显示文本，指定 `DSH_DESKTOP_EXE` 或沿用 Harness 的 `DSH_NODE_EXECUTABLE`。用例不连接模型，也不读取会话。升级 DSH 或 GenUI 时须复核回传模板及用户文本接口。
 
 通过插件管理器安装本目录。若回执为 `restart-required`，按提示完整重启；模块加载成功不代表实点验收。用测试会话分别提交独立选择和两题合并选择，确认各收到一条消息、气泡可读，引用原文并追加说明时全文仍在。

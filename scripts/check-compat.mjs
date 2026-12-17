@@ -23,7 +23,7 @@ function run(args, dir = '.') {
 
 function portable(checkpoint) {
   console.log(`[compat] SDK ${target}; Desktop/ASAR, native drivers, live UI and Goal driver NOT tested`);
-  run(['--test', 'scripts/compat-matrix.test.mjs', 'scripts/compat-report.test.mjs', 'scripts/compat-groups.test.mjs']);
+  run(['--test', 'scripts/compat-matrix.test.mjs', 'scripts/compat-report.test.mjs', 'scripts/compat-groups.test.mjs', 'scripts/dsh-upgrade-probe.test.mjs']);
   run(['tests/choices.mjs', '--portable'], choices);
   checkpoint('before SDK tests');
   const sdk = ['--import', url('scripts/compat-sdk.mjs')];

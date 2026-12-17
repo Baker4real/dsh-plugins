@@ -5,7 +5,7 @@ import { join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
-export const target = '0.3.0-rc.2';
+export const target = '0.3.0-rc.3';
 
 // Only maintained Desktop bundles: no smoke fixtures or upstream workspace UI.
 export const bundles = [
@@ -29,13 +29,22 @@ export function dshPins(manifest) {
   return Object.fromEntries(Object.entries(manifest.devDependencies ?? {}).filter(([name]) => name.startsWith('@deepseek-ai/dsh-')));
 }
 
+export const sharedHostPackages = Object.freeze(['@deepseek-ai/cordis', '@deepseek-ai/schemastery', 'zod']);
+
+export function hostDevPins(manifest) {
+  return Object.fromEntries(Object.entries(manifest.devDependencies ?? {}).filter(([name]) => sharedHostPackages.includes(name)));
+}
+
 export function checkPins(dir, pins, expected) {
   const local = createRequire(join(root, dir, 'package.json'));
   for (const [name, pin] of Object.entries(pins)) {
     const installed = local(`${name}/package.json`);
     assert.equal(installed.name, name);
     assert.equal(installed.version, pin, `${dir}: ${name} resolves to ${installed.version}, pinned ${pin}`);
-    if (expected) assert.equal(pin, expected, `${dir}: ${name}@${pin}, expected ${expected}`);
+    if (expected) {
+      const want = typeof expected === 'string' ? expected : expected[name];
+      if (want) assert.equal(pin, want, `${dir}: ${name}@${pin}, expected ${want}`);
+    }
   }
 }
 

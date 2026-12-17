@@ -51,7 +51,7 @@ try {
   const signal = new AbortController().signal;
   const query = (provider, method, input = {}) => ctx.cordisInspect.query('host', provider, method, input, agent, signal);
   const version = await query('Runtime', 'getVersion');
-  assert.equal(version.version, '0.3.0-rc.2');
+  assert.equal(version.version, '0.3.0-rc.3');
   ctx.provide('clientModules', { graph: () => ({ rev: 'fixture', entries: [entry, chat] }) });
   const readOnlyRow = { entryId: 'include:fixture', moduleName: 'fixture', enabled: true, fiberPhase: 'active', readOnlyReason: 'unaddressable' };
   const writableRow = { entryId: 'include:local', moduleName: entry.id, enabled: true, fiberPhase: 'active', patchId: 'local' };

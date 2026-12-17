@@ -7,11 +7,11 @@ intent: 核对自有插件的 DSH 版本、CI 覆盖和本机 Electron 门禁，
 
 # Desktop 兼容矩阵
 
-[矩阵定义](scripts/compat-matrix.mjs)维护 DSH `0.3.0-rc.2` 和自有 bundle 的目录、包名与 Client 边界。新增包时同步登记。[覆盖测试](scripts/compat-matrix.test.mjs)将矩阵与 Git 可见的 bundle 清单比对，包括未跟踪的新包。只有明确列出的夹具和独立运行 CI 的上游子代理工作台不参与比对。旧失败红点保留单独的构建与行为回归，矩阵确认现版拒绝加载该旧包，避免干扰官方 `completionFailed`。
+[矩阵定义](scripts/compat-matrix.mjs)维护 DSH `0.3.0-rc.3` 和自有 bundle 的目录、包名与 Client 边界。新增包时同步登记。[覆盖测试](scripts/compat-matrix.test.mjs)将矩阵与 Git 可见的 bundle 清单比对，包括未跟踪的新包。只有明确列出的夹具和独立运行 CI 的上游子代理工作台不参与比对。旧失败红点保留单独的构建与行为回归，矩阵确认现版拒绝加载该旧包，避免干扰官方 `completionFailed`。
 
 ## 检查入口
 
-先对照 profile 的依赖和已选择列表，保留关闭项。`plugin_list_compact` 支持 `action: "list_bundles"`、`summary: true` 和按 `name` 筛选。该工具缺失时，优先汇总 `Invoke-DshHostUpgradePreflight.ps1` 输出的原始 JSON。需要确认安装来源、开关或运行行时，用官方 `plugin_manager` 的 `list_bundles` 或 `list_plugins` 按 `offset` 和 `limit` 小页核查。两者均不支持 `name`。
+先对照 profile 的依赖和已选择列表，保留关闭项。宿主刚升级时先运行只读探针 `node scripts/dsh-upgrade-probe.mjs`（自动经 Electron Node 模式读取打包 `app.asar`），一次列出当前 DSH 与 `cordis`/`schemastery`/`zod` 版本、五个预设指纹漂移、`dsh-hmr` 方法行号、内置 `upgrade-guide` 变更项与内置 `pnpm` 路径；细查包内源码再用 `dsh-compaction-256k/scripts/dsh-inspect.mjs`。`plugin_list_compact` 支持 `action: "list_bundles"`、`summary: true` 和按 `name` 筛选。该工具缺失时，优先汇总 `Invoke-DshHostUpgradePreflight.ps1` 输出的原始 JSON。需要确认安装来源、开关或运行行时，用官方 `plugin_manager` 的 `list_bundles` 或 `list_plugins` 按 `offset` 和 `limit` 小页核查。两者均不支持 `name`。
 
 ```sh
 node scripts/compat-report.mjs REPORT.json [OFFSET]

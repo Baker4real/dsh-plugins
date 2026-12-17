@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { checkStableInputs } from './compat-inputs.mjs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { bundles, checkBundle, checkCleanLfDiff, checkPins, dshPins, readManifest, root, target } from './compat-matrix.mjs';
+import { bundles, checkBundle, checkCleanLfDiff, checkPins, dshPins, hostDevPins, readManifest, root, target } from './compat-matrix.mjs';
 import { preCommitPlan } from './pre-commit.mjs';
 
 const sdk = createRequire(join(root, 'dsh-compaction-256k/package.json'));
@@ -86,10 +86,15 @@ test('rejected engines, masked stale peers and absent distribution entries fail 
 
 test('actual SDK packages must match the pins, not just the target printed by the job', () => {
   const dir = 'dsh-compaction-256k';
-  const pins = dshPins(readManifest(dir));
+  const manifest = readManifest(dir);
+  const pins = dshPins(manifest);
   assert.equal(pins['@deepseek-ai/dsh-app-boot'], target);
   checkPins(dir, pins, target);
   assert.throws(() => checkPins(dir, { ...pins, '@deepseek-ai/dsh-tools': '0.0.0' }), /dsh-tools/);
+  const shared = hostDevPins(manifest);
+  assert.ok(shared['@deepseek-ai/cordis'] && shared['@deepseek-ai/schemastery'] && shared.zod);
+  checkPins(dir, shared, shared);
+  assert.throws(() => checkPins(dir, shared, { ...shared, '@deepseek-ai/cordis': '0.0.0' }), /cordis/);
 });
 
 test('the hook routes deleted files and both sides of a move without probing the working tree', () => {
@@ -106,6 +111,7 @@ test('the hook routes deleted files and both sides of a move without probing the
   assert.ok(commands(['dsh-compaction-256k/daily-update-guards/index.js']).includes('--import ../scripts/compat-sdk.mjs --test daily-update-guards/tests/*.test.js'));
   assert.ok(commands(['scripts/pre-commit.mjs']).includes('--test scripts/workbench-release.test.mjs'));
   assert.ok(commands(['scripts/workbench-fixture.mjs']).includes('--test scripts/workbench-release.test.mjs'));
+  assert.ok(commands(['scripts/dsh-upgrade-probe.mjs']).includes('scripts/check-compat.mjs'));
   assert.ok(commands(['.github/workflows/check.yml']).includes('scripts/check-compat.mjs'));
   assert.deepEqual(commands([]), []);
 });

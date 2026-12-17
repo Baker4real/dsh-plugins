@@ -1,14 +1,15 @@
 import { hash } from "node:crypto";
 
 // LF-normalized @deepseek-ai/dsh-web-app/presets/*.patch.yml from the tested Desktop SDK.
-export const upstreamVersion = "0.3.0-rc.2";
+export const upstreamVersion = "0.3.0-rc.3";
 const digests = {
   standard: "c218f397bd59dc25064388c06e0940d21d6bf303bb8e2575c23eda283fbb6a2a",
-  chat: "e111a73d35aadc0d0368f1022a25dc62cfb3556a23e652c24fa075518447b836",
+  chat: "e4fd8e336520602f468ad80441a6a80b9e4f936f1f5371e411d85535aa8b67b6",
   ptc: "79beac32279a727eb87dff00d0711b0ab993bd2ce079a93c503144692b28f92a",
   minimal: "fe16a3f788cda556b6c03029e4310a01e666ba749a26eca657911a1e3a71afc2",
   cordis: "43cdb2f654f0cc19da79da62cd3940215114b3ca298321ca6b1ec33aedccd3ca",
 };
+export const presetDigests = Object.freeze(digests);
 export const presetIds = Object.freeze(Object.keys(digests));
 
 function verifySources(sources) {
