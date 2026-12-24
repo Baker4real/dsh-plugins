@@ -92,12 +92,6 @@ const targets = [
     args: ['--test', 'test/*.test.mjs'],
   },
   {
-    name: 'dsh-failure-status-dot',
-    match: file => file.startsWith('dsh-failure-status-dot/'),
-    cwd: join(root, 'dsh-failure-status-dot'),
-    args: ['scripts/check.mjs'],
-  },
-  {
     name: 'dsh-progress-guard/devtools',
     match: file => file.startsWith('dsh-progress-guard/devtools/'),
     cwd: join(root, 'dsh-progress-guard', 'devtools'),

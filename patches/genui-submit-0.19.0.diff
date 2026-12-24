@@ -1,5 +1,5 @@
 diff --git a/upstream/src/client/GenuiBlock.module.css b/bundle/src/client/GenuiBlock.module.css
-index b0fa9e8..26c08a7 100644
+index 20af204..acb6bd6 100644
 --- a/upstream/src/client/GenuiBlock.module.css
 +++ b/bundle/src/client/GenuiBlock.module.css
 @@ -1721,7 +1721,8 @@ img.mediaPlayer { aspect-ratio: 16 / 9; object-fit: cover; background: var(--dsl
@@ -13,7 +13,7 @@ index b0fa9e8..26c08a7 100644
  .submitHint { font-size: var(--dsl-g-font-meta); color: var(--dsw-alias-label-tertiary); }
  
 diff --git a/upstream/src/client/action-context.ts b/bundle/src/client/action-context.ts
-index 7c0c80a..e21c30e 100644
+index bcf5e72..7a37642 100644
 --- a/upstream/src/client/action-context.ts
 +++ b/bundle/src/client/action-context.ts
 @@ -6,6 +6,9 @@
@@ -26,9 +26,9 @@ index 7c0c80a..e21c30e 100644
  
  /** v2 action handler: component action + its collected data. */
  export type GenuiActionHandler = (action: string, payload: Record<string, unknown>) => void
-@@ -20,3 +23,28 @@ export const GenuiActionContext: Context<GenuiActionHandler | undefined> = local
- export function useGenuiAction(): GenuiActionHandler | undefined {
-   return useContext(GenuiActionContext)
+@@ -28,3 +31,28 @@ export const GenuiSessionContext: Context<string | undefined> = createContext<st
+ export function useGenuiSessionId(): string | undefined {
+   return useContext(GenuiSessionContext)
  }
 +
 +type Receipt = 'sent' | 'unavailable' | 'rejected' | 'uncertain'
@@ -150,19 +150,19 @@ index ac47698..d0e8483 100644
    )
  }
 diff --git a/upstream/src/client/dom-fence.tsx b/bundle/src/client/dom-fence.tsx
-index 6db0568..567193f 100644
+index 49e0857..7534ec0 100644
 --- a/upstream/src/client/dom-fence.tsx
 +++ b/bundle/src/client/dom-fence.tsx
-@@ -57,7 +57,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
- import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+@@ -58,7 +58,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
  import type { ChatNode, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
  import type { SessionId } from '@deepseek-ai/dsh-session/types'
+ import { trackSend } from './usage.ts'
 -import { GenuiActionContext, type GenuiActionHandler } from './action-context.ts'
 +import { GenuiActionContext, InlineSubmit, createInlineSubmit, type GenuiActionHandler } from './action-context.ts'
  import { withFileLinkContext, type FileLinkAvailability, type FileLinkCordisContext } from './file-link-context.tsx'
  import { renderSvgFence } from './svg-fence.tsx'
  import { inferSkeleton } from './streaming-shape.ts'
-@@ -1062,8 +1062,17 @@ export function installDomFenceRenderer(
+@@ -1063,8 +1063,17 @@ export function installDomFenceRenderer(
    let rotationNext = 0
  
    /** Apply both plugin contexts to every actual GenUI root render. */
@@ -182,7 +182,7 @@ index 6db0568..567193f 100644
      return withFileLinkContext(
        ctx as unknown as FileLinkCordisContext,
        fileLinkAvailability,
-@@ -1328,7 +1337,7 @@ export function installDomFenceRenderer(
+@@ -1330,7 +1339,7 @@ export function installDomFenceRenderer(
      }
      try {
        const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
@@ -191,7 +191,7 @@ index 6db0568..567193f 100644
        if (acceptedLanguage === 'dsh-ui') document.dispatchEvent(new Event('genui:fence-mounted'))
      } catch (error) {
        try {
-@@ -1702,7 +1711,7 @@ export function installDomFenceRenderer(
+@@ -1704,7 +1713,7 @@ export function installDomFenceRenderer(
            try {
              const freshRoot = domRootFactory(fresh)
              const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
@@ -200,7 +200,7 @@ index 6db0568..567193f 100644
              mount.root = freshRoot
              mount.container = fresh
              containerBlocks.set(fresh, block)
-@@ -1719,7 +1728,7 @@ export function installDomFenceRenderer(
+@@ -1721,7 +1730,7 @@ export function installDomFenceRenderer(
          } else {
            try {
              const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
@@ -210,10 +210,10 @@ index 6db0568..567193f 100644
              // it into the component instead of cutting.
              if (mount.skeleton) swapWithTransition(mount.container, render)
 diff --git a/upstream/src/client/i18n/en.ts b/bundle/src/client/i18n/en.ts
-index bd40a29..07d9045 100644
+index aa9c4da..c7951af 100644
 --- a/upstream/src/client/i18n/en.ts
 +++ b/bundle/src/client/i18n/en.ts
-@@ -370,6 +370,13 @@ export const EN = {
+@@ -383,6 +383,13 @@ export const EN = {
    'block.yourAnswer': 'Your answer:',
    'block.correctAnswer': ' Correct answer:',
    'block.selectedCount': '{answered}/{total} answered',
@@ -228,10 +228,10 @@ index bd40a29..07d9045 100644
    'block.target': 'Target {value}%',
    'block.chart.barsAria': 'Horizontal bar chart, {count} groups',
 diff --git a/upstream/src/client/i18n/zh.ts b/bundle/src/client/i18n/zh.ts
-index eed7eed..92ca3d9 100644
+index 517913e..d9e95b9 100644
 --- a/upstream/src/client/i18n/zh.ts
 +++ b/bundle/src/client/i18n/zh.ts
-@@ -365,6 +365,13 @@ export const ZH: Record<keyof typeof EN, string> = {
+@@ -378,6 +378,13 @@ export const ZH: Record<keyof typeof EN, string> = {
    'block.yourAnswer': '你的答案：',
    'block.correctAnswer': ' 正确答案：',
    'block.selectedCount': '已选 {answered}/{total}',

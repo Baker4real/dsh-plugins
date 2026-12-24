@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-skills-root-guard",
-  "version": "1.2.2",
-  "engines": { "dsh": "0.3.0-rc.3" },
-  "peerDependencies": { "@deepseek-ai/dsh-fs-patch": "0.3.0-rc.3" },
+  "version": "1.2.4",
+  "engines": { "dsh": "0.3.0-rc.5" },
+  "peerDependencies": { "@deepseek-ai/dsh-fs-patch": "0.3.0-rc.5" },
   "private": true,
   "type": "module",
   "description": "Guard writes and patches to the active skills root and direct ASAR searches to available readers.",

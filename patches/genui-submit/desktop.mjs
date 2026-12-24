@@ -137,7 +137,7 @@ async function exercise(dir, config) {
 
 try {
   await checkNativePanel();
-  for (const fenceSection of ['full', 'minimal', false]) {
+  for (const fenceSection of ['full', 'minimal', 'strict', false]) {
     for (const renderUiTool of [true, false]) {
       for (const fenceFeedback of [true, false]) {
         const config = { fenceSection, renderUiTool, fenceFeedback };

@@ -25,10 +25,10 @@ index 7776d71..7471e1b 100644
    const latest = useRef({ node, selected, answers, t })
    latest.current = { node, selected, answers, t }
 diff --git a/upstream/src/client/blocks/render-node.tsx b/bundle/src/client/blocks/render-node.tsx
-index 039bee3..dca0e09 100644
+index b56e5e4..75cc2f3 100644
 --- a/upstream/src/client/blocks/render-node.tsx
 +++ b/bundle/src/client/blocks/render-node.tsx
-@@ -248,7 +248,7 @@ export function renderNode(
+@@ -249,7 +249,7 @@ export function renderNode(
    // than disable a control for a reason the renderer cannot see.
    if (answers === undefined || evaluateWhen(node.enableWhen, answers)) return rendered
    return (

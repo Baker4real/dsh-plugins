@@ -8,7 +8,7 @@ const installed = process.env.DSH_GOAL_WAIT_DSH_ROOT || 'D:/Users/WINDOWS/AppDat
 const packageRoot = process.env.DSH_GOAL_WAIT_CHAT_PACKAGE || join(installed, 'node_modules', '@deepseek-ai', 'dsh-client-ui-chat');
 
 test('the official tail and the plugin publish a stable final-response inspection marker', () => {
-  checkChatSlot({ packageRoot, hostVersion: '0.3.0-rc.3' });
+  checkChatSlot({ packageRoot, hostVersion: '0.3.0-rc.5' });
   const assistant = { status: 'settled', finalNode: { seq: 3 }, blocks: [
     { kind: 'reasoning', text: 'PRIVATE' }, { kind: 'text', text: 'Confirm <now>' },
     { kind: 'tool-call', name: 'wait_goal', argsRaw: 'HIDDEN' },

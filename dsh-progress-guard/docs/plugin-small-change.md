@@ -28,7 +28,7 @@
 
 先读摘要。`files.sameBytes` 为 `false` 或 `null` 时，去掉 `summary` 复查具体入口的 SHA-256 和读取错误。预检只规划选中包的已加载模块；实际重载可能同时涉及其他包，最终以管理器的 `application` 和 `nextStep` 为准。`patchId` 只表示补丁可寻址；符号链接及相同字节不代表内存里的模块已更新。
 
-内部 HMR 适配仅对 [deployment.js](../devtools/deployment.js) 已核验的版本（含 `0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`）调用只读替换规划，版本、缓存或能力不符返回 `unknown`。按预检结果选择下一步，每次实际变更后仍读 `application`/`nextStep`。Host 运行状态查 `LocalRuntime.status`，官方宿主版本查 `Runtime.getVersion`，Client 仍查 `Runtime.status`。
+内部 HMR 适配仅对 [deployment.js](../devtools/deployment.js) 已核验的版本（含 `0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`）调用只读替换规划，版本、缓存或能力不符返回 `unknown`。按预检结果选择下一步，每次实际变更后仍读 `application`/`nextStep`。Host 运行状态查 `LocalRuntime.status`，官方宿主版本查 `Runtime.getVersion`，Client 仍查 `Runtime.status`。
 
 | 预检结果 | 下一步 |
 | --- | --- |

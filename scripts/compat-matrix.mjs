@@ -5,7 +5,7 @@ import { join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
-export const target = '0.3.0-rc.3';
+export const target = '0.3.0-rc.5';
 
 // Only maintained Desktop bundles: no smoke fixtures or upstream workspace UI.
 export const bundles = [

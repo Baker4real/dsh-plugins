@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Explicitly reviewed read-only plans only; a new prerelease needs its own contract check.
-const HMR_VERSIONS = new Set(['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3']);
+const HMR_VERSIONS = new Set(['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5']);
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const packagePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
 const reasonSet = new Set(['unmanaged-plugin', 'host-module', 'module-comparison']);
@@ -38,7 +38,7 @@ function targets(value, result = []) {
  * Public contracts: pluginManager.listPlugins()/listBundles(), as inspected on
  * 2026-11-10. PluginInfo.patchId identifies a writable patch, NOT HMR ownership.
  *
- * Narrow internal adapter: @deepseek-ai/dsh-hmr@0.3.0-rc.3/lib/index.js,
+ * Narrow internal adapter: @deepseek-ai/dsh-hmr@0.3.0-rc.5/lib/index.js,
  * loadedUrls:810-813, hasEsmCache:798-800, planReplacement:1229-1272.
  * The latter explicitly plans "without changing anything". It traverses static
  * importers and requires an affected Loader entry's own fiber to own each

@@ -35,7 +35,7 @@ intent: 供评审阶段把关跨文件一致性、插件边界、中间件合作
   - 子包 `package.json` 的 `version`、`files`、`engines.dsh` 与 `scripts.check`；
   - 子包 `README.md` 与 `locale/*.json` 中的用户可见文案；
   - 变更触及仓库导航指针时同步对应 `AGENTS.md`。
-- Host 模块严禁依赖浏览器全局对象；带前端构建产物的子包（如 `dsh-subagent-ui`）修改源码后须重新构建并核验产物一致。
+- Host 模块严禁依赖浏览器全局对象；带前端构建产物的子包修改源码后须重新构建并核验产物一致。
 
 ## 6. 凭据、隐私与仓库卫生
 
@@ -47,5 +47,5 @@ intent: 供评审阶段把关跨文件一致性、插件边界、中间件合作
 以下规则由确定性护栏自动校验，评审时核对其通过证据即可：
 
 - **语法、相对路径与宿主 `peerDependencies` 边界**：`node scripts/check-source.mjs`（CI `portable-checks` 与 `.githooks/pre-commit` 自动运行）。
-- **子包行为回归**：[CI](.github/workflows/check.yml) 和本地提交前检查共用[桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)，覆盖范围和本机补充检查见矩阵；上游子代理工作台另有独立 CI。
+- **子包行为回归**：[CI](.github/workflows/check.yml) 和本地提交前检查共用[桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)，覆盖范围和本机补充检查见矩阵。
 - **宿主兼容与本地补丁预检**：`D:/Codex/tools/dsh-maint/Invoke-DshEvalCompat.ps1` 与 `Invoke-DshHostUpgradePreflight.ps1`。

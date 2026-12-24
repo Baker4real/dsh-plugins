@@ -14,14 +14,12 @@ intent: 汇集本地维护的 DSH 插件源码，说明各目录、检查与安�
 | `dsh-compaction-256k/` | 可配置压缩阈值、Inspect、余量 UI、每日更新守卫、来源与有界读取 | [说明](dsh-compaction-256k/README.md) |
 | `dsh-progress-guard/` | 进度防复读、只读诊断工具、目标人工等待 | [说明](dsh-progress-guard/README.md) |
 | `dsh-gpt-image-playground-magpie/` | 生图工作台的本地 magpie 网关接入 | [说明](dsh-gpt-image-playground-magpie/README.md) |
-| `dsh-subagent-ui/` | 子代理管理浮窗与默认收起、本地界面和验收改进 | [中文说明](dsh-subagent-ui/README.zh.md) |
 | `dsh-skills-root-guard/` | 拦截 skills 根直接写入，并把 ASAR 原生搜索引导到 Host 源码读取器 | [说明](dsh-skills-root-guard/README.md) |
-| `dsh-failure-status-dot/` | 已退役，0.3.0-rc.1 使用官方失败红点。保留旧版源码与回归夹具 | [说明](dsh-failure-status-dot/README.md) |
 | `dsh-genui-choices/` | 聊天气泡显示独立选择和分组答案，保留原始消息 | [回显与排查](dsh-genui-choices/README.md) |
 
 多题提交没反应或需要重建 GenUI 时，见[分组提交补丁](patches/genui-submit/README.md)。[补丁目录](patches/README.md)也保留历史修复，不能据此判断安装状态。
 
-子代理工作台基于 [miuzel/dsh-subagent-ui](https://github.com/miuzel/dsh-subagent-ui)，保留完整上游历史和原始 [MIT 许可证](dsh-subagent-ui/LICENSE)，本地改动随源码一并纳入。其余目录为本地维护的独立插件，许可按各包自身声明。
+各目录均为本地维护的独立插件，许可按各包自身声明。
 
 ## 安装
 

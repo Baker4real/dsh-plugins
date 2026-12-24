@@ -1,7 +1,7 @@
 {
   "name": "@local/dsh-compaction-smoke",
   "version": "1.0.0",
-  "engines": { "dsh": "0.3.0-rc.3" },
+  "engines": { "dsh": "0.3.0-rc.5" },
   "files": ["index.js", "cordis.patch.yml"],
   "private": true,
   "type": "module",

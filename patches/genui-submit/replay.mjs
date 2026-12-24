@@ -12,11 +12,11 @@ const root = resolve(here, '../..');
 const source = realpathSync(join(here, 'node_modules/@changfenhuang/dsh-genui'));
 const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
 assert.equal(manifest.name, '@changfenhuang/dsh-genui');
-assert.equal(manifest.version, '0.18.2');
+assert.equal(manifest.version, '0.19.0');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-assert.equal(digest(join(source, 'lib/client.js')), '3066ead3c9591afb081ef6267db4a0db4ad6d461b6a83637f6a2897452043490');
-assert.equal(digest(join(source, 'lib/index.js')), '30fad195e2200cca14659bedb35fe6e556c87f6574d6889466740f03e6d48390');
-assert.equal(digest(join(source, 'package.json')), '2607ca5ea90ae0ee8e3a355c086d1960390911718d65a1217fb5913de315e1b3');
+assert.equal(digest(join(source, 'lib/client.js')), 'ac0ad25b8d3e1bbc149d2235e880dd801141b6ebeee4f78f4d9ef3dc56c37487');
+assert.equal(digest(join(source, 'lib/index.js')), '36dfc8a17d44b9e5a9e66123976d1e677496d2b5ef5b036d9a2cc700f4b08900');
+assert.equal(digest(join(source, 'package.json')), '20cc879f72f6eca43b48badce440cb7dda37f38dcab62f959a7658fc9082b97e');
 
 // Always work on a fresh copy: package managers can hard-link the installed files.
 const cache = join(here, '.cache');
@@ -36,17 +36,17 @@ const tsdown = join(here, 'node_modules/tsdown/dist/run.mjs');
 function build(config) {
   run(pkg, process.execPath, [tsdown, '--config', join(work, config), '--no-clean', '--log-level', 'warn']);
 }
-// Upstream 0.18.2 ships native DSH 0.3 / dsh-session-store host support and peer ranges.
+// Upstream 0.19.0 ships native DSH 0.3 / dsh-session-store host support and peer ranges.
 // Keep lib/index.js, engines, and all peerDependencies verbatim; only rebuild the client.
-manifest.version = '0.18.2-submit.1';
+manifest.version = '0.19.0-submit.1';
 writeFileSync(join(pkg, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 
 const apply = patch => {
   assert.ok(!readFileSync(join(root, patch)).includes(13), `${patch}: contains CR/CRLF; regenerate with git -c core.autocrlf=false`);
   run(root, 'git', ['-c', 'core.autocrlf=false', 'apply', '--no-index', '-p2', '--directory=' + target, patch]);
 };
-apply('patches/genui-submit-0.18.2-react19.diff');
-apply('patches/genui-submit-0.18.2.diff');
+apply('patches/genui-submit-0.19.0-react19.diff');
+apply('patches/genui-submit-0.19.0.diff');
 for (const name of ['client-only.ts', 'submit-test.config.ts', 'submit-test.ts']) {
   copyFileSync(join(here, name), join(work, name));
 }

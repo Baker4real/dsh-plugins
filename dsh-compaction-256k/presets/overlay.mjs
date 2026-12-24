@@ -1,7 +1,7 @@
 import { hash } from "node:crypto";
 
 // LF-normalized @deepseek-ai/dsh-web-app/presets/*.patch.yml from the tested Desktop SDK.
-export const upstreamVersion = "0.3.0-rc.3";
+export const upstreamVersion = "0.3.0-rc.5";
 const digests = {
   standard: "c218f397bd59dc25064388c06e0940d21d6bf303bb8e2575c23eda283fbb6a2a",
   chat: "e4fd8e336520602f468ad80441a6a80b9e4f936f1f5371e411d85535aa8b67b6",
