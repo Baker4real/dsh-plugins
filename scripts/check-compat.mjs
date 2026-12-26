@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -12,6 +13,7 @@ const compaction = 'dsh-compaction-256k';
 const reliability = `${compaction}/agent-reliability`;
 const progress = 'dsh-progress-guard';
 const choices = 'dsh-genui-choices';
+const DEFAULT_DESKTOP_EXE = 'D:/Users/WINDOWS/AppData/Local/Programs/DeepSeek Harness/DeepSeek Harness.exe';
 const url = path => pathToFileURL(join(root, path)).href;
 
 function run(args, dir = '.') {
@@ -38,7 +40,8 @@ function portable(checkpoint) {
 }
 
 function desktop(checkpoint) {
-  const exe = process.env.DSH_DESKTOP_EXE || process.env.DSH_NODE_EXECUTABLE;
+  const configured = process.env.DSH_DESKTOP_EXE || process.env.DSH_NODE_EXECUTABLE;
+  const exe = configured || (existsSync(DEFAULT_DESKTOP_EXE) ? DEFAULT_DESKTOP_EXE : '');
   assert.ok(exe, 'Set DSH_DESKTOP_EXE to the installed DeepSeek Harness executable.');
   const resources = resolve(process.env.DSH_DESKTOP_RESOURCES || join(dirname(exe), 'resources'));
   const env = { ...process.env, DSH_DESKTOP_EXE: exe, DSH_DESKTOP_RESOURCES: resources,
@@ -51,7 +54,7 @@ function desktop(checkpoint) {
     { name: 'desktop-sdk', ...asar, args: [...loader, 'scripts/compat-desktop.mjs'] },
     { name: 'genui-choices', dir: choices, ...asar, args: ['tests/choices.mjs', '--desktop'] },
     { name: 'presets', dir: compaction, env, args: ['scripts/preset-sync.mjs', 'check', '--resources', resources] },
-    tests('compaction', compaction, 'tests/compaction.test.js', 'tests/context-meter.test.js'),
+    tests('compaction', compaction, 'tests/compaction.test.js', 'tests/context-meter.test.js', 'tests/pressure.test.js'),
     tests('plugin-manager', compaction, 'tests/plugin-manager.integration.js'),
     tests('reliability', reliability, 'tests/*.test.js'),
     tests('skills-root', 'dsh-skills-root-guard', 'tests/apply-patch.integration.js'),

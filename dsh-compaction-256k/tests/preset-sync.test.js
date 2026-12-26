@@ -107,6 +107,36 @@ test("CLI checks offline and emits only the full overlay from an unpacked offici
   assert.equal(rejected.stdout, "");
 });
 
+test("CLI generate --out writes UTF-8 LF directly and refuses to overwrite on upstream drift", (t) => {
+  const dir = mkdtempDisposableSync(join(tmpdir(), "preset-sync-out-"));
+  t.after(() => dir.remove());
+  writeFileSync(join(dir.path, "package.json"), JSON.stringify({ name: "@deepseek-ai/dsh-web-app", version: upstreamVersion }));
+  mkdirSync(join(dir.path, "presets"));
+  const sources = recoverUpstream(overlay, threshold);
+  for (const [id, text] of Object.entries(sources)) {
+    writeFileSync(join(dir.path, "presets", `${id}.patch.yml`), text);
+  }
+  const outFile = join(dir.path, "written.patch.yml");
+  const written = cli("generate", "--web-app", dir.path, "--out", outFile);
+  assert.equal(written.status, 0, written.stderr);
+  const meta = JSON.parse(written.stdout);
+  assert.equal(meta.status, "written");
+  assert.equal(meta.path, outFile);
+  const raw = readFileSync(outFile, "utf8");
+  assert.ok(!raw.includes("\r\n"), "must write LF line endings");
+  assert.equal(raw, overlay);
+
+  writeFileSync(join(dir.path, "presets", "cordis.patch.yml"), sources.cordis.replace("order: 5", "order: 6"));
+  const sentinel = "# unchanged\n";
+  writeFileSync(outFile, sentinel);
+  const rejected = cli("generate", "--web-app", dir.path, "--out", outFile);
+  assert.equal(rejected.status, 1);
+  assert.equal(readFileSync(outFile, "utf8"), sentinel);
+
+  assert.equal(cli("check", "--write").status, 1);
+  assert.equal(cli("generate", "--web-app", dir.path, "--write", "--out", outFile).status, 1);
+});
+
 test("CLI never falls back to offline validation when an upstream path is empty", () => {
   for (const option of ["--web-app", "--resources"]) {
     const result = cli("check", option, "");

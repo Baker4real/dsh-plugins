@@ -36,7 +36,7 @@ node scripts/check-compat.mjs --desktop
 
 1. **便携矩阵**只需压缩主包的开发依赖。使用实际 `dsh-app-boot` 解析各包补丁并求值，不传豁免；另独立检查 DSH peers，避免 `engines.dsh` 优先级遮住过期声明。未声明 DSH 范围只代表没有这项限制。补丁插入项、主入口与 Client 入口须存在且在 `files` 内。行为测试的 [SDK 加载器](scripts/compat-sdk.mjs)从主包和 `dsh-tools` 的 peer 中解析同一套目标版本，既不创建根依赖，也不改插件解析规则。
 2. **可靠性 pin 核对**在可靠性子包安装后执行，逐个比对声明、实际解析版本和矩阵目标。便携矩阵重放提问守卫和搜索参数测试。独立子包执行完整 SDK 回归，第三个入口再用 ASAR 重跑。
-3. **本机 Desktop**需要 Windows 上已安装的 Electron、对应资源目录和项目既有本机检查前提。设置 `DSH_DESKTOP_EXE` 指向实际 `DeepSeek Harness.exe`，Harness 内可沿用 `DSH_NODE_EXECUTABLE`。默认读取同级 `resources`，可通过 `DSH_DESKTOP_RESOURCES` 明确指定匹配目录。先核对 ASAR 中 CLI、SDK 与 Client 注入包版本并导入各包 Host 入口，再检查用户文本解析、五个上游预设、可靠性、技能目录守卫、日更守卫、进度、DevTools 和目标等待。目标等待使用官方 `conversation.chat.turnTail`，无需修改 Chat 安装包。
+3. **本机 Desktop**需要 Windows 上已安装的 Electron、对应资源目录和项目既有本机检查前提。设置 `DSH_DESKTOP_EXE` 指向实际 `DeepSeek Harness.exe`（未设置时依次回退 `DSH_NODE_EXECUTABLE` 与本机默认安装路径）。默认读取同级 `resources`，可通过 `DSH_DESKTOP_RESOURCES` 明确指定匹配目录。先核对 ASAR 中 CLI、SDK 与 Client 注入包版本并导入各包 Host 入口，再检查用户文本解析、五个上游预设、压缩主包与压力路径、可靠性、技能目录守卫、日更守卫、进度、DevTools 和目标等待。目标等待使用官方 `conversation.chat.turnTail`，无需修改 Chat 安装包。
 
 桌面检查按组串行运行。某组因旧版本断言退出时，其他独立组继续检查，任何一组失败都会使总命令失败。查看末尾 JSON 中的 `groups` 区分版本拒绝和行为失败。组内未执行到的测试没有验收结论。缺少宿主配置或工作树输入改变时停止，先核实环境再重跑。
 

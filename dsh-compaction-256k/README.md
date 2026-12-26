@@ -55,7 +55,7 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − headroomTokens)))
 
 宿主整棵替换预设，因此保留可直接安装的完整 YAML，维护差异集中在 `presets/overlay.mjs`。`node scripts/preset-sync.mjs check` 离线校验五个预设的上游指纹和往返生成结果。`node scripts/preset-sync.mjs check --resources <Desktop resources>` 从已安装的 Web 包读取官方版本和五个源文件再作比对。两者均不修改 profile。
 
-升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，审阅后再更新工作区补丁。不把标准输出重定向到输入补丁本身。五处回退值保持一致，未知的新增预设或未核对的上游改动会阻止生成。引擎继承官方依赖和会话事务，但绝对上限与退避仍需适配官方内部 `compactPressure` 路径，因此版本固定到已验证的预发布版。升级时复测真实宿主的步骤事件、模型切换和公开服务。
+升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，或加 `--write`（/ `--out <file>`）由 Node 直接以 UTF-8 LF 写出，避免 shell 重定向或 `Out-File` 破坏换行。不把标准输出重定向到输入补丁本身。五处回退值保持一致，未知的新增预设或未核对的上游改动会阻止生成。引擎继承官方依赖和会话事务，但绝对上限与退避仍需适配官方内部 `compactPressure` 路径，因此版本固定到已验证的预发布版。升级时复测真实宿主的步骤事件、模型切换和公开服务。
 
 ## 压缩余量 UI
 

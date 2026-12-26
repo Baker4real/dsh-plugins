@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -72,7 +76,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --config.minimum-release-age-exclude='@deepseek-ai/*'
       - name: Verify installed reliability SDK pins (not Desktop coverage)
         run: node ../../scripts/check-compat.mjs --reliability-pins
       - run: pnpm run check
@@ -93,7 +97,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --config.minimum-release-age-exclude='@deepseek-ai/*'
       - name: Check generated preset overlays
         run: node scripts/preset-sync.mjs check
       - uses: actions/setup-python@v7
