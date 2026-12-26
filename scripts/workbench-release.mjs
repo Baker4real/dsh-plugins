@@ -13,11 +13,18 @@ const requireOk = (ok, message) => { if (!ok) throw new Error(message); };
 
 // SHA-256 over sorted [relative path, file SHA-256] pairs. Review the actual
 // npm package and its undecorated runtime together before adding a version.
-const reviewed = new Map([["0.2.13", {
-  raw: "ecffcd5034c9c610cc11f671035ea394b3475996e1f5c592d01b6fd63dfe02be",
-  output: "bbf482aefb48e510109868cc19f960e01b66581fae39f20ade0d44537a12a04e",
-  commits: { "0.9.11": "0403d6f99f0628c15f7fb35a27173439be3f2749" },
-}]]);
+const reviewed = new Map([
+  ["0.2.13", {
+    raw: "ecffcd5034c9c610cc11f671035ea394b3475996e1f5c592d01b6fd63dfe02be",
+    output: "bbf482aefb48e510109868cc19f960e01b66581fae39f20ade0d44537a12a04e",
+    commits: { "0.9.11": "0403d6f99f0628c15f7fb35a27173439be3f2749" },
+  }],
+  ["0.2.14", {
+    raw: "63e7a2a3ef8595151363e30a70733001144b4173b10bf8e62ee159d88d50b2f4",
+    output: "d867bbea0a3520927089fe62b79e006120546ed07c4d98d570a949a61d4e3ce3",
+    commits: { "0.10.8": "26c4193430188d2b01869b92f861aafc2d24fbb3" },
+  }],
+]);
 const copied = ["lib/index.js", "cordis.patch.yml", "LICENSE", "README.md", "THIRD-PARTY-NOTICES.md"];
 const adapterKeys = [...copied, "lib/client.js", "package.json", "LICENSE.upstream", "LOCAL-BUILD.md"];
 const fingerprint = digests => hash(JSON.stringify(Object.keys(digests).sort().map(k => [k, digests[k]])));
