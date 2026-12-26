@@ -36,7 +36,7 @@ async function fixture(t, ptc) {
   for (const plugin of [SessionData, SessionStore, ProjectionRegistry, AgentRegistry,
     SystemPrompt, LlmRuntime, ToolsService, LocalFileSystem, WorkingDirectory,
     LocalSubprocess, LocalSandbox, SandboxPolicy]) await ctx.plugin(plugin, {});
-  if (ptc) await ctx.plugin(NodePtcRuntime, { executionMode: 'per-call' });
+  if (ptc) await ctx.plugin(NodePtcRuntime, {});
   await ctx.plugin(ptc ? PtcRegistry : NativeRegistry, {});
   await ctx.plugin(AgentLoop, {});
   // Approvals and management are in-memory. No profile, storage or model provider.

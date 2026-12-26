@@ -63,7 +63,7 @@ Inspect 合同缓存按 Agent 隔离，最多保留 30 秒，并随 Client graph
 
 ## 只读替换规划边界
 
-`Deployment.preflight` 在安装前读取真实目录、清单与入口文件，`patchId` 不作热更新依据。对已核验的 `@deepseek-ai/dsh-hmr` 版本（含 `0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`，完整清单见 [deployment.js](../devtools/deployment.js)），使用其 `loadedUrls`、`hasEsmCache` 和只读的 `planReplacement`。只规划安装包内已加载模块，不调用 `stopPlanned`、`reconcileProfile`、evict 或安装动作。版本、能力、缓存或规划证据不足时返回 `unknown`。结果不覆盖包迁移、后续激活成败或页面验收。每次实际变更仍读 `application`/`nextStep`。
+`Deployment.preflight` 在安装前读取真实目录、清单与入口文件，`patchId` 不作热更新依据。对已核验的 `@deepseek-ai/dsh-hmr` 版本（含 `0.3.0-rc.1`～`0.3.0-rc.5`、`0.4.0-rc.1`，完整清单见 [deployment.js](../devtools/deployment.js)），使用其 `loadedUrls`、`hasEsmCache` 和只读的 `planReplacement`。只规划安装包内已加载模块，不调用 `stopPlanned`、`reconcileProfile`、evict 或安装动作。版本、能力、缓存或规划证据不足时返回 `unknown`。结果不覆盖包迁移、后续激活成败或页面验收。每次实际变更仍读 `application`/`nextStep`。
 
 ## Desktop DOM 与原生命中
 

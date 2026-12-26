@@ -2,12 +2,14 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-genui-choices',
   factory() {
     const ns = 'genui-choices';
-    // GenUI 0.18 sends the action name twice. Match both and the complete relay text.
+    // GenUI 0.18–0.22 sends the action name twice. Match both and the complete relay text.
     const headers = [
       action => `。用户刚刚在界面中触发了动作 "${action}"，请根据组件数据执行相应操作，并用 dsh-ui 输出更新后的界面。 组件数据: `,
       action => `。用户刚刚在面板中触发了动作 "${action}"，请根据组件数据执行相应操作，只输出一个 panel:true 的 dsh-ui 围栏来更新面板，回复文本至多一行 10 字以内的确认（如"已刷新"），不要解释、不要普通围栏。 组件数据: `,
+      action => `。用户刚刚在面板中触发了动作 "${action}"，请根据组件数据执行相应操作，只输出一个 panel:true 的 dsh-ui 围栏来更新面板（更新局部内容优先用 patch:true），回复文本至多一行 10 字以内的确认（如"已刷新"），不要解释、不要普通围栏。 组件数据: `,
       action => `. The user just triggered this action "${action}" in the interface. Carry it out using the component data, then reply with an updated dsh-ui fence. Component data: `,
       action => `. The user just triggered this action "${action}" in the panel. Carry it out using the component data and emit a single panel:true dsh-ui fence that updates the panel, with at most a one-line confirmation in the reply (for example "Refreshed"). Do not explain, and do not emit an ordinary fence. Component data: `,
+      action => `. The user just triggered this action "${action}" in the panel. Carry it out using the component data and emit a single panel:true dsh-ui fence that updates the panel (prefer patch:true for partial updates), with at most a one-line confirmation in the reply (for example "Refreshed"). Do not explain, and do not emit an ordinary fence. Component data: `,
     ];
 
     const isLabel = value => typeof value === 'string' && value.trim().length > 0;

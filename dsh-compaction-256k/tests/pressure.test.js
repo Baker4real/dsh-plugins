@@ -31,6 +31,9 @@ async function conversation({ fixed = 24 * K, output = 8 * K, config = {} } = {}
   const add = (tokens, source = { kind: "user" }) => session.append("user/message", {
     id: String(session.seq), role: "user", source, content: text(tokens),
   }, { surfaceOp: "append" }).seq;
+  const addReply = (tokens) => session.append("assistant/message", {
+    turn: 1, step: 1, message: { role: "assistant", id: String(session.seq), content: text(tokens) },
+  }, { surfaceOp: "append" }).seq;
   const estimateMessage = message => Math.ceil(message.content.reduce((n, part) =>
     n + (part.type === "tool-call" ? part.arguments.length : part.text.length), 0) / 4);
   const measure = (current = session) => {
@@ -44,7 +47,7 @@ async function conversation({ fixed = 24 * K, output = 8 * K, config = {} } = {}
   const ctx = {
     reflect: { provide() {} }, get: () => undefined, waterfall: (_name, _event, next) => next(),
     sessionProjections: services.sessionProjections,
-    llm: { resolveModelInfo: async () => ({ context: { contextWindow: 922_000 } }) },
+    llm: { resolveModelInfo: async () => ({ context: { contextWindow: 922_000 } }), fileRequestText: () => "" },
     tokenMeter: { measure, estimateMessage },
   };
   const engine = new Engine(ctx, { auto: false, ...config });
@@ -55,7 +58,7 @@ async function conversation({ fixed = 24 * K, output = 8 * K, config = {} } = {}
   };
   const agent = { session, options: {} };
   const check = () => engine.compactIfNeeded(agent, "pressure", AbortSignal.timeout(2000));
-  return { add, session, agent, requests, check, measure, engine, ctx };
+  return { add, addReply, session, agent, requests, check, measure, engine, ctx };
 }
 
 test("the Cordis compaction service guards the framed summary through the caller's service proxy", async t => {
@@ -70,7 +73,7 @@ test("the Cordis compaction service guards the framed summary through the caller
     async summarize(input) { return f.engine.summarize(input); }
   }
   await ctx.plugin(LocalEngine, { auto: false });
-  f.add(150 * K);
+  f.addReply(150 * K);
   f.add(100 * K);
   const run = () => ctx.compaction.compactIfNeeded(f.agent, "pressure", AbortSignal.timeout(2000));
   const before = [...f.session.surface.nodes];
@@ -98,11 +101,27 @@ test("below threshold a pressure check only prices the session once", async () =
   assert.equal(f.requests.length, 0);
 });
 
-test("256K pressure leaves 128–160K including fixed costs, with the newest user input intact", async () => {
-  // Large discrepancy between route usage and the priced history, as on a long session.
-  const f = await conversation({ fixed: 124 * K });
+test("256K pressure compacts answered history into a checkpoint with recent-messages quote by default", async () => {
+  const f = await conversation({ fixed: 24 * K });
   f.add(8098, compactCheckpointSource("earlier"));
-  for (let i = 0; i < 35; i++) f.add(4 * K);
+  for (let i = 0; i < 30; i++) { f.add(4 * K); f.addReply(4 * K); }
+  const latest = f.add(3 * K);
+  const result = await f.check();
+  assert.ok(result.shadowedSeqs.length > 1);
+  assert.equal(f.session.surface.nodes.at(-1), latest);
+  const after = f.measure().totalTokens;
+  assert.ok(after < 256 * K, `pressure after compaction: ${after}`);
+  const checkpointEvent = f.session.eventAt(f.session.surface.nodes[0]);
+  assert.match(checkpointEvent.data.content.at(-1).text, /<recent-messages>/);
+  assert.ok((await f.check()) === null, "unexpected pressure compaction");
+  assert.equal(f.requests.length, 1);
+});
+
+test("retainTail: true keeps 128–160K including fixed costs, with the newest user input intact", async () => {
+  // Large discrepancy between route usage and the priced history, as on a long session.
+  const f = await conversation({ fixed: 124 * K, config: { retainTail: true } });
+  f.add(8098, compactCheckpointSource("earlier"));
+  for (let i = 0; i < 18; i++) { f.add(4 * K); f.addReply(4 * K); }
   const latest = f.add(3 * K);
   const result = await f.check();
   assert.ok(result.shadowedSeqs.length > 1);
@@ -122,14 +141,14 @@ test("a checkpoint alone is never re-summarized while a large recent message occ
     f.add(256);
   }
   assert.deepEqual(f.requests, []);
-  f.add(20 * K);
+  f.addReply(20 * K);
   await f.check();
-  assert.deepEqual(f.requests, [5]);
+  assert.equal(f.requests.length, 1);
 });
 
 test("a near-copy cannot replace history and repeated automatic checks wait for new input", async () => {
   const f = await conversation({ fixed: 24 * K, output: attempt => attempt === 1 ? 133 * K : 8 * K });
-  f.add(134 * K);
+  f.addReply(134 * K);
   f.add(104 * K);
   const before = [...f.session.surface.nodes];
   await assert.rejects(f.check(), /insufficient savings/);
@@ -154,7 +173,7 @@ test("retry guidance follows the live engine's cooldown, never a replayed failur
   const handle = await f.ctx.sessionProjections.register(def);
   const view = () => def.wire.viewSchema.parse(def.wire.view(handle.stateOf(f.session)));
   f.session.append("request/context", { provider: "test", model: "large", contextWindow: 922000 });
-  f.add(134 * K);
+  f.addReply(134 * K);
   f.add(104 * K);
   await assert.rejects(f.check(), /insufficient savings/);
   assert.equal(view().failure, "savings");
@@ -171,18 +190,18 @@ test("retry guidance follows the live engine's cooldown, never a replayed failur
 test("a few small records after a checkpoint do not restart the summary loop", async () => {
   const f = await conversation({ fixed: 124 * K, output: 3 * K });
   f.add(8098, compactCheckpointSource("previous"));
-  f.add(300);
+  f.addReply(300);
   f.add(145 * K);
   assert.ok((await f.check()) === null, "unexpected pressure compaction");
   assert.deepEqual(f.requests, []);
-  f.add(24 * K);
+  f.addReply(24 * K);
   await f.check();
   assert.equal(f.requests.length, 1);
 });
 
 test("cancellation after generation preserves the original surface and permits another attempt", async () => {
   const f = await conversation();
-  f.add(150 * K);
+  f.addReply(150 * K);
   f.add(100 * K);
   const before = [...f.session.surface.nodes];
   const controller = new AbortController();
@@ -204,7 +223,7 @@ test("dropping below the trigger clears a failure even if growth has not reached
     if (n === 1) throw new Error("provider offline");
     return 8 * K;
   } });
-  f.add(140 * K);
+  f.addReply(140 * K);
   f.add(96 * K);
   await assert.rejects(f.check(), /provider offline/);
   assert.ok((await f.check()) === null, "unexpected pressure compaction");
@@ -220,7 +239,7 @@ test("a failed summary does not block a different session or provider-confirmed 
   const f = await conversation({ output: n => n === 1 ? 151 * K : 8 * K });
   const second = await conversation();
   for (const item of [f, second]) {
-    item.add(150 * K);
+    item.addReply(150 * K);
     item.add(100 * K);
   }
   await assert.rejects(f.check(), /summary is not smaller/);
@@ -232,19 +251,19 @@ test("a failed summary does not block a different session or provider-confirmed 
 
 test("a valid official budget allows a retry before the local cooldown expires", async () => {
   const f = await conversation({ output: n => n === 1 ? 150 * K : 8 * K });
-  f.add(150 * K);
+  f.addReply(150 * K);
   f.add(100 * K);
   await assert.rejects(f.check(), /summary is not smaller/);
   assert.ok((await f.check()) === null, "unexpected pressure compaction");
-  // 401K window minus 64K output and 64K headroom gives a 273K pressure boundary.
-  f.ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 401 * K } });
+  // 304K window minus 32K headroom gives a 272K official pressure boundary (<= 274K current total).
+  f.ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 304 * K } });
   assert.ok(await f.check());
   assert.equal(f.requests.length, 2);
 });
 
 test("a tool call and all its results stay together across the retained-tail boundary", async () => {
-  const f = await conversation();
-  f.add(139 * K);
+  const f = await conversation({ config: { retainTail: true } });
+  f.addReply(139 * K);
   const call = f.session.append("assistant/message", {
     turn: 1, step: 1, message: { role: "assistant", id: "call", content: [
       ...text(4 * K), { type: "tool-call", name: "read", id: "one", arguments: "{}" },

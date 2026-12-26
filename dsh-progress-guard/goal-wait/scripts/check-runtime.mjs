@@ -10,7 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const managedRoot = 'D:/Users/WINDOWS/AppData/Local/Programs/DeepSeek Harness/resources/app.asar/dsh';
 const installed = process.env.DSH_GOAL_WAIT_DSH_ROOT || managedRoot;
 // Host releases this package was verified against; engines.dsh must list exactly these.
-const verifiedHostVersions = ['0.3.0-rc.5'];
+const verifiedHostVersions = ['0.4.0-rc.1'];
 const chatTests = ['chat-slot-gate.test.js', 'chat-fold.test.js', 'chat-final-response-marker.test.js'];
 const chatPackage = process.env.DSH_GOAL_WAIT_CHAT_PACKAGE || join(installed, 'node_modules', '@deepseek-ai', 'dsh-client-ui-chat');
 const checks = [];

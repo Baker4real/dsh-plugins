@@ -6,7 +6,7 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 ---
 # DSH Compaction 256K
 
-本地插件适配 DeepSeek Harness Desktop 0.3.0-rc.5。五个官方 Agent 预设共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
+本地插件适配 DeepSeek Harness Desktop 0.4.0-rc.1。五个官方 Agent 预设共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
 
 `Source.searchFile` 通过 Host 文件 API 检索当前 DSH 源码根内的单个文件，因此可读取 `app.asar` 内路径；路径逃逸、超过 2 MiB 的文件和超过 100 条返回行均被拒绝或限界。
 
@@ -23,29 +23,29 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 `thresholdTokens` 只增加一个绝对 token 上限，实际普通压力触发点取它与官方触发点的较小值：
 
 ```text
-min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens)))
+min(thresholdTokens, floor(min(W × thresholdRatio, W − headroomTokens)))
 ```
 
-其中 `W` 是模型上下文窗口，`O` 是有效请求的输出预留。小窗口模型由官方预算提前触发。工具结果裁剪、工具配对边界、摘要生成和持久化仍由官方 `BasicCompactionEngine` 处理。
+其中 `W` 是模型上下文窗口（DSH 0.4 起默认 `thresholdRatio = 0.9`、`headroomTokens = 32768`，不再扣除请求输出上限 `O`，并校验摘要输出空间不低于 `minSummaryTokens`）。小窗口模型由官方预算提前触发。近期对话引用（默认 `retainTail: false`、`quoteRatio = 0.16`、`quoteTokens = 32768`）、工具配对边界、摘要生成和持久化仍由官方 `BasicCompactionEngine` 处理。
 
 ### 自动压缩后的余量
 
-从 1.9.0 起，当本地阈值比官方触发点更早、保留量采用默认值时，普通步骤按以下策略处理。1.9.1 修复了其他插件通过 Cordis 服务调用 `compactIfNeeded` 时的上下文代理错误。以 256K 为例，其他阈值按比例换算。
+从 2.1.0 起，默认沿用 DSH 0.4 官方检查点引用策略（`retainTail: false`，将已回答历史压缩为带 `<recent-messages>` 引用的检查点并按触发点收紧引用长度）；显式开启 `retainTail: true` 且未指定 `retainTokens`/`retainRatio` 时，仍按 1.9.0 自适应策略保留近期原文（目标约 128K～160K，至少保留 16K，防止大窗口默认 `retainRatio: 0.16` 与本地阈值冲突）。两种模式下均保留以下防循环守卫：
 
-- **目标约 128K～160K。** 从 128K 中扣除系统提示、工具定义及模型用量与本地消息估价的差额，剩余预算保留最新原文，至少按 16K 请求保留。另留约 32K 给摘要与边界取整。整条消息、不可拆分的工具调用、固定开销和摘要长度都会影响实际结果。工具裁剪已降到触发点以下时不再请求摘要。
 - **防止重复。** 每次压力检查至多提交一次摘要。只有旧摘要可选时跳过。旧摘要后可一起压缩的新内容少于 16K 时，等有更多内容再试，达到官方压力点可提前尝试。官方对图片卸载等情况的恢复机制保留。
-- **写入前核对收益。** 带外层标记的摘要至少要省下选中内容的 20% 或 16K，取较小值。不够时保留原文，记录失败。取消不会进入冷却。
+- **写入前核对收益。** 不含引用的基础摘要至少要省下选中内容的 20% 或 16K，取较小值；官方引用长度也会相应收紧。不够时保留原文，记录失败。取消不会进入冷却。
 - **失败后退避。** 同一会话、模型和阈值下，压力再增加约 16K 或到达官方压力点才重新尝试。降回阈值以下会清除失败记录。退避只存在于当前引擎内存中。
 
-手动 `/compact`、真实溢出恢复和切换模型的严格检查保持原路径。显式的 `retainTokens` 或 `retainRatio`（包括显式的 `0.16`）仍优先。固定保留量达到绝对上限会在加载时标出配置位置。模型切换时若仅本地上限造成默认保留预算越界，按有效触发点的 16% 向下取整。官方原有预算冲突仍由引擎报告。
+手动 `/compact`、真实溢出恢复和切换模型的严格检查保持原路径。显式的 `retainTail: true` 配合 `retainTokens` 或 `retainRatio`（包括显式的 `0.16`）仍优先。`retainTail: true` 时固定保留量达到绝对上限会在加载时标出配置位置；模型切换时若仅本地上限造成默认保留预算越界，按有效触发点的 16% 向下取整。官方原有预算与 `minSummaryTokens` 冲突仍由引擎报告。
 
-例如需要固定保留 32K 时，可在引擎行中指定以下配置。
+例如需要开启原文尾部保留并固定保留 32K 时，可在引擎行中指定以下配置。
 
 ```yaml
 - id: compaction-basic
   name: "@local/dsh-compaction-256k"
   config:
     thresholdTokens: 131072
+    retainTail: true
     retainTokens: 32768
 ```
 
@@ -63,7 +63,7 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − O − headroomTokens))
 
 输入框下方会区分「已达阈值」「正在压缩」「上次压缩失败」「等待重试」和「可重试」。等待期间点开可查看估计还需增加的用量，空闲时可以发送 `/compact`。仅有历史失败记录时不推断正在等待。保存阈值不会主动发起压缩。
 
-余量插件 1.5.5 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
+余量插件 1.6.0 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
 
 Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，使用 `contextPressure` 的用量和模型上限刷新余量。窗口未知或预算无效时不显示百分比，关闭自动压缩或预设没有本地引擎时不显示控件。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
 

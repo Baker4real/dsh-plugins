@@ -1,19 +1,17 @@
 diff --git a/upstream/src/client/GenuiBlock.module.css b/bundle/src/client/GenuiBlock.module.css
-index 20af204..acb6bd6 100644
+index a1d33fb..5432e83 100644
 --- a/upstream/src/client/GenuiBlock.module.css
 +++ b/bundle/src/client/GenuiBlock.module.css
-@@ -1721,7 +1721,8 @@ img.mediaPlayer { aspect-ratio: 16 / 9; object-fit: cover; background: var(--dsl
+@@ -1753,6 +1753,7 @@ img.mediaPlayer { aspect-ratio: 16 / 9; object-fit: cover; background: var(--dsl
  
- /* ---------- submit（交卷聚合 / 本地判卷） ---------- */
- 
--.submitRow { display: flex; align-items: center; gap: var(--dsl-g-gap-md); margin-top: 2px; }
-+.submitRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsl-g-gap-md); margin-top: 2px; }
+ .submitBlock { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+ .submitRow { display: flex; align-items: center; gap: var(--dsl-g-gap-md); flex-wrap: wrap; }
 +.submitHint[data-submit-status] { color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
  .submit { align-self: flex-start; }
  .submitHint { font-size: var(--dsl-g-font-meta); color: var(--dsw-alias-label-tertiary); }
- 
+ .submitStatus { font-size: var(--dsl-g-font-meta); color: var(--dsw-alias-label-secondary); }
 diff --git a/upstream/src/client/action-context.ts b/bundle/src/client/action-context.ts
-index bcf5e72..7a37642 100644
+index c8060b4..9d4a25f 100644
 --- a/upstream/src/client/action-context.ts
 +++ b/bundle/src/client/action-context.ts
 @@ -6,6 +6,9 @@
@@ -24,11 +22,11 @@ index bcf5e72..7a37642 100644
 +import type { SessionId } from '@deepseek-ai/dsh-session/types'
 +import { t } from './i18n/index.ts'
  
- /** v2 action handler: component action + its collected data. */
- export type GenuiActionHandler = (action: string, payload: Record<string, unknown>) => void
-@@ -28,3 +31,28 @@ export const GenuiSessionContext: Context<string | undefined> = createContext<st
- export function useGenuiSessionId(): string | undefined {
-   return useContext(GenuiSessionContext)
+ /** Delivery outcome reported by a host action channel. */
+ export type GenuiActionStatus = 'sent' | 'failed' | 'unavailable'
+@@ -89,3 +92,28 @@ export const GenuiDraftContext: Context<GenuiDraftHandler | undefined> = createC
+ export function useGenuiDraft(): GenuiDraftHandler | undefined {
+   return useContext(GenuiDraftContext)
  }
 +
 +type Receipt = 'sent' | 'unavailable' | 'rejected' | 'uncertain'
@@ -56,10 +54,10 @@ index bcf5e72..7a37642 100644
 +  }
 +}
 diff --git a/upstream/src/client/blocks/forms.tsx b/bundle/src/client/blocks/forms.tsx
-index ac47698..d0e8483 100644
+index 789f184..1a5b3ed 100644
 --- a/upstream/src/client/blocks/forms.tsx
 +++ b/bundle/src/client/blocks/forms.tsx
-@@ -4,7 +4,9 @@
+@@ -6,7 +6,9 @@ import { useCardResult } from '../card-result.ts'
   * @module @changfenhuang/dsh-genui/client/blocks/forms
   */
  import { renderInline } from '../inline.ts'
@@ -70,7 +68,7 @@ index ac47698..d0e8483 100644
  import css from '../GenuiBlock.module.css'
  import { GENUI_LIMITS } from '../genui-runtime/index.ts'
  import { useT } from '../i18n/index.ts'
-@@ -116,7 +118,10 @@ export function SubmitNode({ node, onAction, answers }: {
+@@ -124,7 +126,10 @@ export function SubmitNode({ node, onAction, answers }: {
        state: { answers: recorded, multiAnswers: multiRecorded, fields: validFields, secretFields: answers.secretFields, hidden },
      })
    const { scope, answered, total } = resolved
@@ -82,7 +80,7 @@ index ac47698..d0e8483 100644
    const shouldGradeLocally = resolved.localGradeEligible && (!resolved.hasOutOfScopePayload || !canSendAction)
    const submitted = answers?.locked === true
    const collectedAnswers: Record<string, string | string[]> = {
-@@ -130,6 +135,23 @@ export function SubmitNode({ node, onAction, answers }: {
+@@ -138,6 +143,23 @@ export function SubmitNode({ node, onAction, answers }: {
        })]]
      })),
    }
@@ -106,69 +104,97 @@ index ac47698..d0e8483 100644
    // Ready = enough answers AND the click can do something: either local
    // grading, or a real action name + provider. A submit with neither is a
    // display-only control — honest disabled affordance.
-@@ -195,27 +217,29 @@ export function SubmitNode({ node, onAction, answers }: {
-       <button
-         type="button"
-         className={`${css.button} ${css.primary} ${css.submit}`}
--        disabled={!ready}
--        onClick={ready ? () => {
-+        disabled={!ready || busy || sent}
-+        aria-busy={busy}
-+        onClick={ready && !busy && !sent ? () => {
-           if (shouldGradeLocally) {
-             // Local grading: immediate in-place result, no model round trip.
-             answers?.setLocked(true)
--          } else if (node.action !== undefined && onAction !== undefined) {
--            // `ready` already guarantees this branch, but the narrow keeps
--            // the optional-action type honest.
--            onAction(node.action, {
--              type: 'submit',
--              answers: collectedAnswers,
--              ...(Object.keys(filledFields).length > 0 ? { fields: filledFields } : {}),
--              total,
--              answered,
-+          } else if (node.action !== undefined && inline) {
-+            if (sending.current) return
-+            sending.current = true
-+            setReceipt({ key, state: 'sending' })
-+            void inline(node.action, payload).then(state => {
-+              sending.current = false
-+              setReceipt({ key, state })
-+              if (state === 'sent') recordInteraction()
-             })
-+          } else if (node.action !== undefined) {
-+            onAction?.(node.action, payload)
-           }
-         } : undefined}
-       >
--        {renderInline(node.label, false)}
-+        {status && !busy && !sent ? t('block.submitRetry') : renderInline(node.label, false)}
-       </button>
--      {total > 0 && <span className={css.submitHint} aria-live="polite">{t('block.selectedCount', { answered, total })}</span>}
-+      {total > 0 && <span className={css.submitHint} role="status" aria-live="polite" data-submit-status={status}>{hint}</span>}
+@@ -231,45 +253,48 @@ export function SubmitNode({ node, onAction, answers }: {
+         : t('block.action.failed'))
+       : null
+ 
++  const inlineDisabled = inline !== undefined ? (!ready || busy || sent) : (!ready || delivery.sending)
+   return (
+     <div className={css.submitBlock}>
+       <div className={css.submitRow}>
+         <button ref={submitBtnRef}
+           type="button"
+           className={`${css.button} ${css.primary} ${css.submit}`}
+-          disabled={!ready || delivery.sending}
+-          aria-busy={delivery.sending || undefined}
+-          onClick={ready && !delivery.sending ? () => {
++          disabled={inlineDisabled}
++          aria-busy={inline !== undefined ? busy : (delivery.sending || undefined)}
++          onClick={!inlineDisabled ? () => {
+             if (shouldGradeLocally) {
+               // Local grading: immediate in-place result, no model round trip.
+               answers?.setLocked(true)
+               if (answers) outcome('graded')
++            } else if (node.action !== undefined && inline) {
++              if (sending.current) return
++              sending.current = true
++              setReceipt({ key, state: 'sending' })
++              void inline(node.action, payload).then(state => {
++                sending.current = false
++                setReceipt({ key, state })
++                if (state === 'sent') recordInteraction()
++              })
+             } else if (node.action !== undefined && onAction !== undefined) {
+-              // `ready` already guarantees this branch, but the narrow keeps
+-              // the optional-action type honest.
+               const action = node.action
+-              const payload = {
+-                type: 'submit',
+-                answers: collectedAnswers,
+-                ...(Object.keys(filledFields).length > 0 ? { fields: filledFields } : {}),
+-                total,
+-                answered,
+-              }
+               delivery.dispatch(() => onAction(action, payload))
+             }
+           } : undefined}
+         >
+-          {renderInline(node.label, false)}
++          {inline !== undefined && status && !busy && !sent ? t('block.submitRetry') : renderInline(node.label, false)}
+         </button>
+-        {delivery.sending ? (
++        {inline !== undefined ? (
++          total > 0 && <span className={css.submitHint} role="status" aria-live="polite" data-submit-status={status}>{hint}</span>
++        ) : delivery.sending ? (
+           <span className={css.submitStatus} role="status" aria-live="polite">{t('block.action.sending')}</span>
+         ) : delivery.phase === 'sent' ? (
+           <span className={css.submitSent} role="status" aria-live="polite">{t('block.action.submitted')}</span>
+         ) : total > 0 ? (
+-          <span className={css.submitHint} aria-live="polite">{t('block.selectedCount', { answered, total })}</span>
++          <span className={css.submitHint} aria-live="polite">{progress}</span>
+         ) : null}
+       </div>
+-      {errorMessage !== null && (
++      {inline === undefined && errorMessage !== null && (
+         <ErrorNotice message={errorMessage} retry={delivery.canRetry ? delivery.retry : undefined} />
+       )}
      </div>
-   )
- }
 diff --git a/upstream/src/client/dom-fence.tsx b/bundle/src/client/dom-fence.tsx
-index 49e0857..7534ec0 100644
+index 0bc63d1..0b38066 100644
 --- a/upstream/src/client/dom-fence.tsx
 +++ b/bundle/src/client/dom-fence.tsx
 @@ -58,7 +58,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
  import type { ChatNode, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
  import type { SessionId } from '@deepseek-ai/dsh-session/types'
  import { trackSend } from './usage.ts'
--import { GenuiActionContext, type GenuiActionHandler } from './action-context.ts'
-+import { GenuiActionContext, InlineSubmit, createInlineSubmit, type GenuiActionHandler } from './action-context.ts'
+-import { GenuiActionContext, GenuiDraftContext, type GenuiActionHandler, type GenuiDraftHandler } from './action-context.ts'
++import { GenuiActionContext, GenuiDraftContext, InlineSubmit, createInlineSubmit, type GenuiActionHandler, type GenuiDraftHandler } from './action-context.ts'
  import { withFileLinkContext, type FileLinkAvailability, type FileLinkCordisContext } from './file-link-context.tsx'
  import { renderSvgFence } from './svg-fence.tsx'
  import { inferSkeleton } from './streaming-shape.ts'
-@@ -1063,8 +1063,17 @@ export function installDomFenceRenderer(
+@@ -1180,14 +1180,23 @@ export function installDomFenceRenderer(
    let rotationNext = 0
  
-   /** Apply both plugin contexts to every actual GenUI root render. */
+   /** Apply plugin contexts to every actual GenUI root render. */
 -  function wrapFenceNode(node: ReactNode, context: GenuiFenceContext, handler: GenuiActionHandler, streaming: boolean): ReactNode {
--    const actionTree = <GenuiActionContext.Provider value={handler}>{node}</GenuiActionContext.Provider>
 +  function wrapFenceNode(block: Element, node: ReactNode, context: GenuiFenceContext, handler: GenuiActionHandler, streaming: boolean): ReactNode {
+     const draftHandler: GenuiDraftHandler | undefined = onDraft !== undefined && context.sessionId !== undefined
+       ? text => onDraft(context.sessionId as SessionId, text)
+       : undefined
+     const inner = draftHandler !== undefined
+       ? <GenuiDraftContext.Provider value={draftHandler}>{node}</GenuiDraftContext.Provider>
+       : node
+-    const actionTree = <GenuiActionContext.Provider value={handler}>{inner}</GenuiActionContext.Provider>
 +    const owner = context.sessionId
 +    const row = rowOf(block)
 +    const key = row.getAttribute('data-chat-node-key')
@@ -178,42 +204,51 @@ index 49e0857..7534ec0 100644
 +      if (snapshot) return snapshot.nodes.get(key!)?.kind === 'assistant-step'
 +      return sessionIdOf() === owner
 +    })
-+    const actionTree = <GenuiActionContext.Provider value={handler}><InlineSubmit.Provider value={submit}>{node}</InlineSubmit.Provider></GenuiActionContext.Provider>
++    const actionTree = <GenuiActionContext.Provider value={handler}><InlineSubmit.Provider value={submit}>{inner}</InlineSubmit.Provider></GenuiActionContext.Provider>
      return withFileLinkContext(
        ctx as unknown as FileLinkCordisContext,
        fileLinkAvailability,
-@@ -1330,7 +1339,7 @@ export function installDomFenceRenderer(
+@@ -1480,7 +1489,7 @@ export function installDomFenceRenderer(
      }
+     const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
      try {
-       const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
 -      root.render(wrapFenceNode(payload, context, handler, !settled))
 +      root.render(wrapFenceNode(block, payload, context, handler, !settled))
-       if (acceptedLanguage === 'dsh-ui') document.dispatchEvent(new Event('genui:fence-mounted'))
      } catch (error) {
        try {
-@@ -1704,7 +1713,7 @@ export function installDomFenceRenderer(
+         root.unmount()
+@@ -1871,7 +1880,7 @@ export function installDomFenceRenderer(
+                 const sig = skeletonSignatureOf(next)
+                 if (sig !== mount.skeletonSignature) {
+                   const nextSkeleton = <GenuiSkeleton {...next} />
+-                  mount.root.render(wrapFenceNode(nextSkeleton, context, mount.handler, true))
++                  mount.root.render(wrapFenceNode(block, nextSkeleton, context, mount.handler, true))
+                   mount.lastNode = nextSkeleton
+                   mount.skeletonSignature = sig
+                 }
+@@ -1928,7 +1937,7 @@ export function installDomFenceRenderer(
+           block.after(fresh)
            try {
              const freshRoot = domRootFactory(fresh)
-             const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
--            freshRoot.render(wrapFenceNode(node, context, handler, !settled))
-+            freshRoot.render(wrapFenceNode(block, node, context, handler, !settled))
+-            freshRoot.render(wrapFenceNode(node, context, mount.handler, !settled))
++            freshRoot.render(wrapFenceNode(block, node, context, mount.handler, !settled))
              mount.root = freshRoot
              mount.container = fresh
              containerBlocks.set(fresh, block)
-@@ -1721,7 +1730,7 @@ export function installDomFenceRenderer(
+@@ -1944,7 +1953,7 @@ export function installDomFenceRenderer(
+           }
          } else {
            try {
-             const handler: GenuiActionHandler = (action, payload) => sendActionForBlock(block, action, payload)
--            const render = (): void => { mount.root.render(wrapFenceNode(node, context, handler, !settled)) }
-+            const render = (): void => { mount.root.render(wrapFenceNode(block, node, context, handler, !settled)) }
+-            const render = (): void => { mount.root.render(wrapFenceNode(node, context, mount.handler, !settled)) }
++            const render = (): void => { mount.root.render(wrapFenceNode(block, node, context, mount.handler, !settled)) }
              // The skeleton leaving is the moment the reader notices: cross-fade
-             // it into the component instead of cutting.
-             if (mount.skeleton) swapWithTransition(mount.container, render)
+             // it into the component instead of cutting. Subsequent streaming
+             // updates interrupt any active transition immediately so new items
 diff --git a/upstream/src/client/i18n/en.ts b/bundle/src/client/i18n/en.ts
-index aa9c4da..c7951af 100644
+index 2a775d5..99a926b 100644
 --- a/upstream/src/client/i18n/en.ts
 +++ b/bundle/src/client/i18n/en.ts
-@@ -383,6 +383,13 @@ export const EN = {
+@@ -527,6 +527,13 @@ const messages = {
    'block.yourAnswer': 'Your answer:',
    'block.correctAnswer': ' Correct answer:',
    'block.selectedCount': '{answered}/{total} answered',
@@ -228,10 +263,10 @@ index aa9c4da..c7951af 100644
    'block.target': 'Target {value}%',
    'block.chart.barsAria': 'Horizontal bar chart, {count} groups',
 diff --git a/upstream/src/client/i18n/zh.ts b/bundle/src/client/i18n/zh.ts
-index 517913e..d9e95b9 100644
+index 1886939..4bee373 100644
 --- a/upstream/src/client/i18n/zh.ts
 +++ b/bundle/src/client/i18n/zh.ts
-@@ -378,6 +378,13 @@ export const ZH: Record<keyof typeof EN, string> = {
+@@ -522,6 +522,13 @@ export const ZH: Record<keyof typeof EN, string> = {
    'block.yourAnswer': '你的答案：',
    'block.correctAnswer': ' 正确答案：',
    'block.selectedCount': '已选 {answered}/{total}',

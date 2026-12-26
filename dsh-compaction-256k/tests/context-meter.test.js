@@ -65,8 +65,8 @@ test("the projection exposes the active preset's current absolute threshold and 
     thresholdTokens: 262_144,
     presetThresholdTokens: 262_144,
     effectiveThresholdTokens: null,
-    thresholdRatio: 0.8,
-    headroomTokens: 65_536,
+    thresholdRatio: 0.9,
+    headroomTokens: 32_768,
   });
   assert.deepEqual(definition.wire.viewSchema.parse(view), view);
 });
@@ -166,7 +166,7 @@ test("Host prices each request and the dock displays it without any timeline dep
   const context = { type: "request/context", data: { provider: "deepseek", model: "k3", contextWindow: 262_144 } };
   state = def.apply(state, context);
   const dockProps = { useMobile: () => false };
-  const dock = (definition = def, patch = {}, projectedTokens = 131_072) => {
+  const dock = (definition = def, patch = {}, projectedTokens = 229_376) => {
     const settings = definition.wire.viewSchema.parse(definition.wire.view(state));
     return component({ ...dockProps, t: (key, args) => labels[key].replace(/\{(\w+)\}/g, (_, name) => args[name]), useProjection(key) {
       assert.ok(["compactionSettings", "contextPressure"].includes(key));
@@ -175,52 +175,55 @@ test("Host prices each request and the dock displays it without any timeline dep
   };
   const button = view => view.children.find(child => child?.tag === ui.Tooltip).children[0];
   const render = (...args) => button(dock(...args));
-  assert.equal(def.wire.view(state).effectiveThresholdTokens, 131_072);
+  assert.equal(def.wire.view(state).effectiveThresholdTokens, 229_376);
   assert.equal(render()["data-compaction-remaining"], 0);
   assert.equal(render()["data-compaction-state"], "reached");
   assert.match(render().children.at(-1), /已达阈值/);
-  assert.match(render(def, {}, 131_071).children.at(-1), /<1%/);
+  assert.match(render(def, {}, 229_375).children.at(-1), /<1%/);
   assert.match(render(def, { compacting: true }, 90_000).children.at(-1), /正在压缩/);
   assert.ok(render(def, { compacting: true }, 90_000).children.some(child => child?.tag === ui.StateDot && child.state === 'ongoing'));
   assert.match(render(def, { failure: "502" }).children.at(-1), /压缩失败.*502/);
-  const waiting = render(def, { failure: "502", retryAt: 145_000 });
+  const waiting = render(def, { failure: "502", retryAt: 245_000 });
   assert.match(waiting.children.at(-1), /等待重试.*502/);
-  assert.match(waiting['aria-description'], /13,928/);
-  assert.equal(render(def, { failure: "502", retryAt: 145_000 }, 145_000)["data-compaction-state"], "retry-ready");
-  assert.equal(render(def, { failure: "502", retryAt: 145_000 }, 99_000)["data-compaction-state"], "normal");
+  assert.match(waiting['aria-description'], /15,624/);
+  assert.equal(render(def, { failure: "502", retryAt: 245_000 }, 245_000)["data-compaction-state"], "retry-ready");
+  assert.equal(render(def, { failure: "502", retryAt: 245_000 }, 99_000)["data-compaction-state"], "normal");
   assert.match(render(def, { failure: "502" }, 99_000)['aria-description'], /上次压缩失败.*502/);
   assert.equal(render()["data-compaction-budget"], "host");
   assert.equal(def.apply(state, context), state);
   state = def.apply(state, requestHeader());
-  assert.equal(render()["data-compaction-threshold"], 196_608);
-  assert.equal(render()["data-compaction-remaining"], 33);
-  assert.equal(render()["data-compaction-configured"], 466_944);
-  assert.equal(render().children.at(-1), "压缩剩余 33% · 阈值 456K");
-  assert.equal(render().tag, ui.Button);
-  assert.equal(render()['aria-expanded'], false);
-  render().onClick();
+  assert.equal(render(def, {}, 131_072)["data-compaction-threshold"], 229_376);
+  assert.equal(render(def, {}, 131_072)["data-compaction-remaining"], 43);
+  assert.equal(render(def, {}, 131_072)["data-compaction-configured"], 466_944);
+  assert.equal(render(def, {}, 131_072).children.at(-1), "压缩剩余 43% · 阈值 456K");
+  assert.equal(render(def, {}, 131_072).tag, ui.Button);
+  assert.equal(render(def, {}, 131_072)['aria-expanded'], false);
+  render(def, {}, 131_072).onClick();
   assert.equal(opened, true);
-  assert.equal(render()["aria-haspopup"], "dialog");
-  assert.match(render()['aria-description'], /456K.*192K/);
-  assert.equal(render()['aria-expanded'], true);
+  assert.equal(render(def, {}, 131_072)["aria-haspopup"], "dialog");
+  assert.match(render(def, {}, 131_072)['aria-description'], /456K.*224K/);
+  assert.equal(render(def, {}, 131_072)['aria-expanded'], true);
   const dialog = dock().children.find(child => child?.tag === ui.Modal);
   assert.equal(dialog.open, true);
   assert.equal(dialog.title, '本会话压缩阈值');
   assert.equal(dialog.closeLabel, '关闭');
   assert.equal(dialog.footer.children.at(-1).form, dialog.children[0].id);
   dialog.onClose();
-  assert.equal(render()['aria-expanded'], false);
+  assert.equal(render(def, {}, 131_072)['aria-expanded'], false);
   snapshot = { status: "ready", value: { thresholdK: 160 } };
-  assert.equal(render().children.at(-1), "压缩剩余 20% · 阈值 160K");
+  assert.equal(render(def, {}, 131_072).children.at(-1), "压缩剩余 20% · 阈值 160K");
   snapshot = { status: "ready", value: { thresholdK: 160, sessionThresholds: { [sessionKey]: 128 } } };
-  assert.equal(render().children.at(-1), "已达阈值 · 本会话 128K");
+  assert.equal(render(def, {}, 131_072).children.at(-1), "已达阈值 · 本会话 128K");
   snapshot = { status: "ready", value: { thresholdK: 160, sessionThresholds: { other: 128 } } };
-  assert.equal(render().children.at(-1), "压缩剩余 20% · 阈值 160K");
+  assert.equal(render(def, {}, 131_072).children.at(-1), "压缩剩余 20% · 阈值 160K");
   snapshot = { status: "ready", value: {} };
-  assert.equal(render()["data-compaction-remaining"], 33);
-  const invalid = render(fixture({ thresholdTokens: 131_072, retainRatio: 0.6 }));
+  assert.equal(render(def, {}, 131_072)["data-compaction-remaining"], 43);
+  const invalid = render(fixture({ thresholdTokens: 131_072, retainTail: true, retainRatio: 0.6 }));
   assert.equal(invalid.children.at(-1), "阈值 128K");
   assert.equal(invalid["data-compaction-remaining"], undefined);
+  const invalidSummaryRoom = render(fixture({ thresholdTokens: 466_944, thresholdRatio: 0.99, headroomTokens: 4096 }));
+  assert.equal(invalidSummaryRoom.children.at(-1), "阈值 456K");
+  assert.equal(invalidSummaryRoom["data-compaction-remaining"], undefined);
   state = def.apply(state, requestHeader("other"));
   assert.equal(render().children.at(-1), "阈值 456K");
   assert.equal(render()["data-compaction-remaining"], undefined);
@@ -575,7 +578,7 @@ test("each delivered preset prices the same route in the engine and a fresh proj
     ], undefined, preset);
     const settings = snapshot.values.compactionSettings;
     assert.equal(settings.thresholdTokens, engine.thresholdTokens);
-    assert.equal(settings.effectiveThresholdTokens, Math.min(engine.thresholdTokens, 737_600));
+    assert.equal(settings.effectiveThresholdTokens, Math.min(engine.thresholdTokens, 829_800));
     await fiber.update({});
     assert.equal(engine.thresholdTokens, 262_144);
   }

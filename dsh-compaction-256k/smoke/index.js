@@ -85,9 +85,11 @@ export async function apply(ctx) {
         && Number.isInteger(declaredThreshold)
         && currentEngine && currentMeter
         && engine?.thresholdFor(sessionId) === declaredThreshold
-        && engine?.config.headroomTokens === 65536
-        && engine?.config.retainRatio === 0.16
-        && engine?.config.compactionRetries === 1
+        && engine?.config.thresholdRatio === 0.9
+        && engine?.config.headroomTokens === 32768
+        && engine?.config.retainTail === false
+        && engine?.config.quoteRatio === 0.16
+        && engine?.config.quoteTokens === 32768
         && compactionSettings?.thresholdTokens === declaredThreshold
         && compactionSettings?.auto === true
         && compactInspect.status === "pass"
@@ -103,9 +105,11 @@ export async function apply(ctx) {
       compactionSettings,
       compactInspect,
       officialPolicy: {
+        thresholdRatio: engine?.config.thresholdRatio ?? null,
         headroomTokens: engine?.config.headroomTokens ?? null,
-        retainRatio: engine?.config.retainRatio ?? null,
-        compactionRetries: engine?.config.compactionRetries ?? null,
+        retainTail: engine?.config.retainTail ?? null,
+        quoteRatio: engine?.config.quoteRatio ?? null,
+        quoteTokens: engine?.config.quoteTokens ?? null,
       },
       pluginManagerFiltered,
       scope: "host+projection+tools",

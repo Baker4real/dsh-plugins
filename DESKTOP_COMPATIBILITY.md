@@ -7,7 +7,7 @@ intent: 核对自有插件的 DSH 版本、CI 覆盖和本机 Electron 门禁，
 
 # Desktop 兼容矩阵
 
-[矩阵定义](scripts/compat-matrix.mjs)维护 DSH `0.3.0-rc.5` 和自有 bundle 的目录、包名与 Client 边界。新增包时同步登记。[覆盖测试](scripts/compat-matrix.test.mjs)将矩阵与 Git 可见的 bundle 清单比对，包括未跟踪的新包。只有明确列出的夹具不参与比对。
+[矩阵定义](scripts/compat-matrix.mjs)维护 DSH `0.4.0-rc.1` 和自有 bundle 的目录、包名与 Client 边界。新增包时同步登记。[覆盖测试](scripts/compat-matrix.test.mjs)将矩阵与 Git 可见的 bundle 清单比对，包括未跟踪的新包。只有明确列出的夹具不参与比对。
 
 ## 检查入口
 

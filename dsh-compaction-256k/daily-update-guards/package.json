@@ -1,7 +1,7 @@
 {
   "name": "@local/daily-update-guards",
-  "version": "1.2.6",
-  "engines": { "dsh": "0.3.0-rc.5" },
+  "version": "1.2.7",
+  "engines": { "dsh": "0.4.0-rc.1" },
   "private": true,
   "type": "module",
   "description": "Compact daily-update schedules and job lists and check PowerShell arguments in native and PTC calls.",
@@ -24,7 +24,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.5"
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {

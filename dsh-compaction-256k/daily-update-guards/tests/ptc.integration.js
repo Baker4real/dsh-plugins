@@ -34,7 +34,7 @@ test('Desktop run_code checks nested calls, projects inspect output and restores
       LlmRuntime, ToolsService, LocalFileSystem, WorkingDirectory, LocalSubprocess, LocalSandbox, SandboxPolicy]) {
       await ctx.plugin(plugin, {});
     }
-    await ctx.plugin(NodePtcRuntime, { executionMode: 'per-call' });
+    await ctx.plugin(NodePtcRuntime, {});
     await ctx.plugin(PtcRegistry, {});
     await ctx.plugin(AgentLoop, {});
     await ctx.plugin(LocalJobs, {});

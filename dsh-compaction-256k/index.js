@@ -25,6 +25,12 @@ function checkpoint(session, seq) {
   return event.type === "user/message" && event.data.source && isCompactCheckpointSource(event.data.source);
 }
 
+function hasQuotedRecent(message) {
+  const first = message.content?.[0]?.text ?? "";
+  const last = message.content?.at(-1)?.text ?? "";
+  return first.includes("\n\n<recent-messages>\n") || last.includes("\n\n<recent-messages>\n");
+}
+
 // Use the official transaction's final, framed checkpoint price, before it
 // replaces anything. Keep the original meter and the engine shared by other
 // sessions untouched, including when an image-offload recovery reprices input.
@@ -46,6 +52,8 @@ function guardedRegion(engine, start, end, threshold, signal) {
     estimateMessage(message) {
       signal?.throwIfAborted();
       const tokens = meter.estimateMessage(message);
+      if (!message?.source || !isCompactCheckpointSource(message.source)) return tokens;
+      if (sourceTokens === undefined || hasQuotedRecent(message)) return tokens;
       const minimum = Math.ceil(Math.min(sourceTokens / 5, threshold / 16));
       if (tokens < sourceTokens && sourceTokens - tokens < minimum) {
         throw new Error(`compaction: insufficient savings (${sourceTokens - tokens} tokens, need ${minimum})`);
@@ -53,12 +61,17 @@ function guardedRegion(engine, start, end, threshold, signal) {
       return tokens;
     },
   };
+  const llm = ctx.llm ? {
+    ...ctx.llm,
+    fileRequestText: ctx.llm.fileRequestText ? (...args) => ctx.llm.fileRequestText(...args) : undefined,
+  } : undefined;
   // A Cordis service proxy rewrites `ctx` on inherited method calls. Inherit
   // the class prototype directly so the transaction always uses this meter.
   return Object.create(Object.getPrototypeOf(engine), {
-    ctx: { value: { tokenMeter, waterfall: (...args) => ctx.waterfall(...args) } },
+    ctx: { value: { tokenMeter, llm, get: ctx.get.bind(ctx), waterfall: (...args) => ctx.waterfall(...args) } },
+    pressureFailures: { value: engine.pressureFailures },
     summarize: { value: engine.summarize.bind(engine) },
-    compactRegion: { value: engine.compactRegion },
+    compactRange: { value: engine.compactRange },
   });
 }
 
@@ -77,7 +90,8 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
     const { thresholdTokens = DEFAULT_THRESHOLD_TOKENS, ...officialConfig } = config;
     if (!Number.isSafeInteger(thresholdTokens) || thresholdTokens < 1) throw new Error("thresholdTokens must be a positive safe integer");
     for (const [i, policy] of [officialConfig, ...(officialConfig.modelPolicies ?? [])].entries()) {
-      if (policy?.retainTokens >= thresholdTokens) {
+      const retainTail = policy?.retainTail ?? officialConfig.retainTail ?? false;
+      if (retainTail && policy?.retainTokens >= thresholdTokens) {
         const field = i === 0 ? "" : `modelPolicies[${i - 1}].`;
         throw new Error(`${field}retainTokens (${policy.retainTokens}) must be less than thresholdTokens (${thresholdTokens})`);
       }
@@ -105,10 +119,10 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
     signal?.throwIfAborted();
 
     // Keep the same snapshots for policy and selection. Subsequent measurements
-    // (after a prune or a replacement) must always read the changed surface.
+    // (after a replacement) must always read the changed surface.
     let measurement;
     const initial = () => measurement ??= ctx.tokenMeter.measure(agent.session, header);
-    const { config, adaptive } = this.pressurePolicy(agent.session, header, info, requireBelowThreshold, initial);
+    const { config, guard } = this.pressurePolicy(agent.session, header, info, requireBelowThreshold, initial);
     let first = true;
     const pressureContext = {
       tokenMeter: {
@@ -119,9 +133,14 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
           }
           return measurement = ctx.tokenMeter.measure(session, request);
         },
+        estimateMessage: ctx.tokenMeter.estimateMessage?.bind(ctx.tokenMeter),
       },
       get: ctx.get.bind(ctx),
+      waterfall: ctx.waterfall ? (...args) => ctx.waterfall(...args) : undefined,
+      logger: ctx.logger,
       llm: {
+        ...ctx.llm,
+        fileRequestText: ctx.llm.fileRequestText ? (...args) => ctx.llm.fileRequestText(...args) : undefined,
         resolveModelInfo(route, name, abort) {
           abort?.throwIfAborted();
           if (route === provider && name === model && abort === signal) return info;
@@ -131,29 +150,41 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
     };
     const defer = Symbol("no new history to summarize");
     let committed = null;
-    const compactRegion = async (start, end, owner, abort) => {
-      if (!adaptive) return this.compactRegion(start, end, owner, abort);
+    const compactRange = async (start, end, owner, options, abort) => {
+      if (!guard) return this.compactRange(start, end, owner, options, abort);
       abort?.throwIfAborted();
       if (committed) throw defer;
       const { session } = owner;
-      const { threshold, official } = adaptive;
+      const { threshold, official } = guard;
       const { totalTokens, nodes } = measurement;
+      const firstIdx = nodes.findIndex(node => node.seq === start);
+      const lastIdx = nodes.findIndex(node => node.seq === end);
+      const spanTokens = firstIdx >= 0 && lastIdx >= firstIdx
+        ? nodes.slice(firstIdx, lastIdx + 1).reduce((sum, node) => sum + node.tokens, 0) : undefined;
       if (checkpoint(session, start)) {
         // Even with the old checkpoint in front, the new part must justify a
         // paid summary. The provider's own pressure limit still takes priority.
         if (start === end) throw defer;
-        const first = nodes.findIndex(node => node.seq === start);
-        const last = nodes.findIndex(node => node.seq === end);
-        const fresh = nodes.slice(first + 1, last + 1).reduce((sum, node) => sum + node.tokens, 0);
+        const fresh = firstIdx >= 0 && lastIdx >= firstIdx
+          ? nodes.slice(firstIdx + 1, lastIdx + 1).reduce((sum, node) => sum + node.tokens, 0) : 0;
         if (fresh < threshold / 16 && totalTokens < official) throw defer;
       }
       const previous = this.deferred.get(session);
       if (previous?.provider === provider && previous.model === model && previous.threshold === threshold
           && totalTokens < previous.retryAt && totalTokens < official) throw defer;
       this.deferred.delete(session);
+      const guardedOptions = spanTokens !== undefined
+        ? {
+            ...options,
+            checkpointLimitTokens: Math.min(
+              options?.checkpointLimitTokens ?? Number.POSITIVE_INFINITY,
+              spanTokens - Math.ceil(Math.min(spanTokens / 5, threshold / 16)) + 1,
+            ),
+          }
+        : options;
       const region = guardedRegion(this, start, end, threshold, abort);
       try {
-        committed = await region.compactRegion(start, end, owner, abort);
+        committed = await region.compactRange(start, end, owner, guardedOptions, abort);
         return committed;
       } catch (error) {
         if (!abort?.aborted) {
@@ -166,13 +197,14 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
     const view = Object.create(this, {
       ctx: { value: pressureContext },
       config: { value: config },
-      compactRegion: { value: compactRegion },
+      compactRange: { value: compactRange },
     });
     try {
       const result = await super.compactPressure.call(view, agent, header, signal, requireBelowThreshold);
       // A normal return means the pressure cycle ended. A deliberate deferral
       // exits through the catch below and must keep its original retry mark.
       this.deferred.delete(agent.session);
+      this.pressureFailures?.delete(agent);
       return result;
     } catch (error) {
       if (error === defer) return committed;
@@ -186,17 +218,19 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
 
     const target = header.config;
     const thresholdTokens = this.thresholdFor(session.id);
-    const { settings, scaled, effective, official, valid } = pressureBudget({ ...this.pressureDefaults, thresholdTokens }, target,
-      contextWindow, target.maxTokens ?? info.defaultMaxTokens);
+    const { settings, retainTail, scaled, effective, official, valid } = pressureBudget(
+      { ...this.pressureDefaults, thresholdTokens }, target, contextWindow, target.maxTokens ?? info.defaultMaxTokens,
+    );
     const route = this.config.modelPolicies.find(p => p.provider === target.provider && p.model === target.model);
-    const adaptive = !switching && valid && effective < official && this.pressureDefaults.retainTokens === undefined
+    const guard = !switching && valid && effective < official;
+    const adaptiveTail = guard && retainTail && this.pressureDefaults.retainTokens === undefined
       && this.pressureDefaults.retainRatio === undefined && route?.retainTokens === undefined && route?.retainRatio === undefined;
-    const retainTokens = adaptive && initial().totalTokens >= effective
+    const retainTokens = adaptiveTail && initial().totalTokens >= effective
       ? recentBudget(session, initial(), effective) : scaled;
     const officialThresholdRatio = settings.thresholdRatio;
 
-    // The official engine applies its output reservation, headroom, retention,
-    // pruning, range selection, and retry policy after resolving this ratio.
+    // The official engine applies its headroom, quote/retention, range
+    // selection, and summary-room checks after resolving this ratio.
     const thresholdRatio = Math.min(
       officialThresholdRatio,
       (settings.thresholdTokens + 0.5) / contextWindow,
@@ -212,6 +246,6 @@ export default class ConfigurableThresholdCompactionEngine extends BasicCompacti
           : policy
       )),
     };
-    return { config, adaptive: adaptive ? { threshold: effective, official } : undefined };
+    return { config, guard: guard ? { threshold: effective, official } : undefined };
   }
 }

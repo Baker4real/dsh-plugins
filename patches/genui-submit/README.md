@@ -1,8 +1,8 @@
-# GenUI 0.19.0 内联分组提交
+# GenUI 0.22.0 内联分组提交
 
-[源码补丁](../genui-submit-0.19.0.diff)仅适用于 `@changfenhuang/dsh-genui@0.19.0` 的 npm 源文件。改动只作用于对话正文中的分组 submit，不替换单选快捷按钮、判卷、面板或侧聊。原版找不到 conversation 时会直接返回。修复版在点击时借用绑定，校验卡片和主视图，调用同一 Session 的 prompt 队列。只有明确接收才显示成功，失败时保留输入且不自动重发。
+[源码补丁](../genui-submit-0.22.0.diff)仅适用于 `@changfenhuang/dsh-genui@0.22.0` 的 npm 源文件。改动只作用于对话正文中的分组 submit，不替换单选快捷按钮、判卷、面板或侧聊。原版找不到 conversation 时会直接返回。修复版在点击时借用绑定，校验卡片和主视图，调用同一 Session 的 prompt 队列。只有明确接收才显示成功，失败时保留输入且不自动重发。
 
-`0.19.0-submit.1` 直接沿用上游 `0.19.0` 原生的 DSH 0.3 / `dsh-session-store` Host 产物（`lib/index.js` 逐字节不变）以及上游 `engines.dsh` 与全部 19 个 DSH peer 声明。单独的[React 19 兼容补丁](../genui-submit-0.19.0-react19.diff)仅保留地图和图表 ref 类型修正，并用布尔值 `inert` 保持 `enableWhen` 条件未满足时的禁用行为。网页客户端使用宿主共享的 React 模块，归档沿用上游的 React peer 范围。
+`0.22.0-submit.1` 直接沿用上游 `0.22.0` 原生的 DSH 0.4 / `dsh-session-store` Host 产物（`lib/index.js` 逐字节不变）以及上游 `engines.dsh` 与全部 DSH peer 声明。单独的[React 19 兼容补丁](../genui-submit-0.22.0-react19.diff)仅保留地图和图表 ref 类型修正，并用布尔值 `inert` 保持 `enableWhen` 条件未满足时的禁用行为。网页客户端使用宿主共享的 React 模块，归档沿用上游的 React peer 范围。
 
 ## 复验
 
@@ -25,4 +25,4 @@ pnpm run check
 
 经授权后，将输出的 tgz 作为持久安装源保留在构建缓存之外，通过 `plugin_manager` 安装。不要直接链接构建目录：链接与归档的依赖解析不同，可能让其他插件失去 React。安装后在实际 profile 跑 `pnpm peers check`，核对客户端摘要和页面 revision，按管理器提示重启。用获准的测试会话确认只收到一条消息，气泡按组显示，两项都要检查。
 
-回滚时通过管理器恢复与目标宿主兼容的旧归档（如面向 `0.3.0-rc.2`～`0.3.0-rc.4` 的 `0.18.2-submit.1` 或 npm 原版 `0.19.0`）。旧归档 `0.18.0-submit.2`、`0.18.0-submit.1` 和 npm 原版 `0.18.0` 均未声明支持 DSH `0.3.0-rc.2`。本补丁独立于 `patchedDependencies`，不能直接套到新版。不要回收 profile 正在引用的归档。
+回滚时通过管理器恢复与目标宿主兼容的旧归档（如面向 `0.3.0-rc.5` 的 `0.19.0-submit.1` 或 npm 原版 `0.22.0`）。旧归档 `0.18.0-submit.2`、`0.18.0-submit.1` 和 npm 原版 `0.18.0` 均未声明支持 DSH `0.3.0-rc.2` 及以上版本。本补丁独立于 `patchedDependencies`，不能直接套到新版。不要回收 profile 正在引用的归档。

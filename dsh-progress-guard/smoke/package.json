@@ -1,11 +1,11 @@
 {
   "name": "@local/dsh-progress-guard-smoke",
   "version": "1.1.0",
-  "engines": { "dsh": "0.3.0-rc.5" },
+  "engines": { "dsh": "0.4.0-rc.1" },
   "private": true,
   "type": "module",
   "exports": { ".": "./run.js" },
   "files": ["run.js", "verify.js", "cordis.patch.yml"],
-  "peerDependencies": { "@deepseek-ai/dsh-llm": "0.3.0-rc.5", "@deepseek-ai/dsh-tools": "0.3.0-rc.5" },
+  "peerDependencies": { "@deepseek-ai/dsh-llm": "0.4.0-rc.1", "@deepseek-ai/dsh-tools": "0.4.0-rc.1" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }

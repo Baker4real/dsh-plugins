@@ -37,7 +37,9 @@ export async function fixture({ seed, id, driver = true, config = {} } = {}) {
     remove(messageId) { for (const target of ['next-step', 'next-turn']) { const i = lists[target].findIndex(m => m.id === messageId); if (i >= 0) { splice(target, i, 1, []); return true; } } return false; },
     prepend: (target, msg) => splice(target, 0, 0, [msg]),
   };
-  await ctx.agents.register(agent);
+  const detachAgent = ctx.agents.enter(agent);
+  ctx.effect(() => detachAgent);
+  await ctx.agents.announce(agent, 'create');
   function human(text = '继续') { return createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] }); }
   function openTurn(source = { kind: 'user' }) {
     const turn = ctx.agents.turnBoundaryOf(session).lastTurn + 1;

@@ -91,7 +91,7 @@ test('actual SDK packages must match the pins, not just the target printed by th
 test('the hook routes deleted files and both sides of a move without probing the working tree', () => {
   const commands = paths => preCommitPlan(paths).map(step => step.args.join(' '));
   assert.ok(commands(['dsh-genui-choices/client.js']).includes('scripts/check-compat.mjs'));
-  for (const file of ['patches/genui-submit-0.19.0.diff', 'patches/genui-submit-0.19.0-react19.diff', 'patches/genui-submit/verify.cjs']) {
+  for (const file of ['patches/genui-submit-0.22.0.diff', 'patches/genui-submit-0.22.0-react19.diff', 'patches/genui-submit/verify.cjs']) {
     assert.ok(commands([file]).includes('scripts/check-compat.mjs'), file);
   }
   assert.ok(commands(['new-unlisted-bundle/package.json']).includes('scripts/check-compat.mjs'));
@@ -153,8 +153,8 @@ test('do not certify a moving set of inputs; keep the original error on failure'
 test('tracked patches stay LF-only and reject whole-file line-ending rewrites', () => {
   const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'patches/*.diff'],
     { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
-  assert.ok(tracked.includes('patches/genui-submit-0.19.0.diff'));
-  assert.ok(tracked.includes('patches/genui-submit-0.19.0-react19.diff'));
+  assert.ok(tracked.includes('patches/genui-submit-0.22.0.diff'));
+  assert.ok(tracked.includes('patches/genui-submit-0.22.0-react19.diff'));
   for (const file of tracked) {
     checkCleanLfDiff(readFileSync(join(root, file), 'utf8'), file);
   }

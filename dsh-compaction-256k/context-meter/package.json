@@ -1,7 +1,7 @@
 {
   "name": "@local/dsh-compaction-context-meter",
-  "version": "1.5.5",
-  "engines": { "dsh": "0.3.0-rc.5" },
+  "version": "1.6.0",
+  "engines": { "dsh": "0.4.0-rc.1" },
   "scripts": { "check": "node --check index.js && node --check client.js && node --check budget.js && node --test ../tests/context-meter.test.js ../tests/threshold-acceptance.test.js ../tests/pressure.test.js" },
   "private": true,
   "type": "module",

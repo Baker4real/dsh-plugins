@@ -21,21 +21,26 @@ function fixture(contextWindow, totalTokens, config = {}, EngineClass = Configur
       { seq: 1, tokens: 100, heuristicTokens: 100 },
     ],
   };
-  const events = [0, 1].map((seq) => ({ seq, type: "user/message", data: {} }));
+  const events = [
+    { seq: 0, type: "assistant/message", data: { turn: 1, step: 1, message: { role: "assistant", id: "a0", content: [{ type: "text", text: "ok" }] } } },
+    { seq: 1, type: "user/message", data: { role: "user", id: "u1", source: { kind: "user" }, content: [{ type: "text", text: "next" }] } },
+  ];
   const session = {
     surface: { nodes: [0, 1], replaceGeneration: 0 },
     eventAt(seq) { return events[seq]; },
+    deriveEventMessage(event) { return event.data.message ?? event.data; },
+    requestContext() { return { contextWindow }; },
   };
   const ctx = {
     reflect: { provide: () => {} },
     sessionProjections: services.sessionProjections,
     tokenMeter: { measure: () => measurement },
-    llm: { resolveModelInfo: async () => ({ context: { contextWindow } }) },
+    llm: { resolveModelInfo: async () => ({ context: { contextWindow } }), fileRequestText: () => "" },
     get: () => undefined,
   };
-  const engine = new EngineClass(ctx, { auto: false, retainTokens: 0, ...config });
+  const engine = new EngineClass(ctx, { auto: false, ...config });
   const ranges = [];
-  engine.compactRegion = async (start, end) => {
+  engine.compactRange = async (start, end) => {
     ranges.push([start, end]);
     measurement.totalTokens = 0;
     return { shadowedSeqs: [0] };
@@ -171,11 +176,11 @@ test("one session can pin a threshold without affecting another session on the s
   assert.throws(() => settings.resolveConfig({ sessionThresholds: { [key]: -1 } }), /sessionThresholds/);
 });
 
-test("128K on a 1M model adapts only implicit retention during pressure and model switches", async () => {
+test("128K on a 1M model adapts only implicit retainTail retention during pressure and model switches", async () => {
   const signal = new AbortController().signal;
   const route = { provider: "test", model: "test" };
   for (const switching of [false, true]) {
-    const f = fixture(1_048_576, 131_071, { thresholdTokens: 131_072, retainTokens: undefined });
+    const f = fixture(1_048_576, 131_071, { thresholdTokens: 131_072, retainTail: true });
     f.header.config.maxTokens = 65_536;
     assert.equal(await f.engine.compactPressure(f.agent, f.header, signal, switching), null);
     f.measurement.totalTokens = 131_072;
@@ -185,16 +190,16 @@ test("128K on a 1M model adapts only implicit retention during pressure and mode
     assert.deepEqual(f.ranges, [[0, 0]]);
   }
   for (const explicit of [{ retainRatio: 0.16 }, { modelPolicies: [{ ...route, retainRatio: 0.16 }] }]) {
-    const f = fixture(1_048_576, 1_000, { thresholdTokens: 131_072, retainTokens: undefined, ...explicit });
+    const f = fixture(1_048_576, 1_000, { thresholdTokens: 131_072, retainTail: true, ...explicit });
     f.header.config.maxTokens = 65_536;
     await assert.rejects(f.engine.compactPressure(f.agent, f.header, signal, true), /retainTokens \(157286\).*131072/);
   }
-  for (const config of [{ retainTokens: 131_072 }, { modelPolicies: [{ ...route, retainTokens: 131_073 }] }]) {
+  for (const config of [{ retainTail: true, retainTokens: 131_072 }, { retainTail: true, modelPolicies: [{ ...route, retainTokens: 131_073 }] }]) {
     assert.throws(() => fixture(1_048_576, 1_000, { thresholdTokens: 131_072, ...config }), /retainTokens.*thresholdTokens/);
   }
 });
 
-test("the installed engine admits a model switch using its adapter default output reservation", async () => {
+test("the installed engine admits a model switch using its adapter default output reservation when retainTail is enabled", async () => {
   const signal = new AbortController().signal;
   const target = { provider: "test", model: "large" };
   for (const explicit of [false, true]) {
@@ -204,7 +209,7 @@ test("the installed engine admits a model switch using its adapter default outpu
     delete agent.session.requestHeader().config.maxTokens;
     ctx.llm.resolveModelInfo = async () => ({ context: { contextWindow: 1_048_576 }, defaultMaxTokens: 65_536 });
     ctx.on = (key, fn) => hooks.set(key, fn);
-    new ConfigurableThresholdCompactionEngine(ctx, { thresholdTokens: 131_072,
+    new ConfigurableThresholdCompactionEngine(ctx, { thresholdTokens: 131_072, retainTail: true,
       ...(explicit ? { retainRatio: 0.16 } : {}),
     });
     const switching = hooks.get("agent/pre-step")({ agent, signal, modelSelection: target }, async () => target);
@@ -223,18 +228,18 @@ test("a route policy cannot overwrite an earlier absolute trigger", async () => 
 });
 
 test("the official pressure budget still applies when it is earlier than 256K", async () => {
-  const below = fixture(262_144, 196_607);
+  const below = fixture(262_144, 229_375);
   assert.equal(await below.engine.compactPressure(below.agent, below.header, new AbortController().signal, false), null);
   assert.equal(below.compactCalls(), 0);
 
-  const reached = fixture(262_144, 196_608);
+  const reached = fixture(262_144, 229_376);
   const result = await reached.engine.compactPressure(reached.agent, reached.header, new AbortController().signal, false);
   assert.deepEqual(result, { shadowedSeqs: [0] });
   assert.equal(reached.compactCalls(), 1);
 });
 
 test("a non-binding absolute threshold is behaviorally identical to the official engine", async () => {
-  for (const totalTokens of [399_999, 400_000]) {
+  for (const totalTokens of [449_999, 450_000]) {
     const official = fixture(500_000, totalTokens, {}, BasicCompactionEngine);
     const local = fixture(500_000, totalTokens, { thresholdTokens: 900_000 });
     const officialResult = await official.engine.compactPressure(official.agent, official.header, new AbortController().signal, false);
@@ -246,20 +251,27 @@ test("a non-binding absolute threshold is behaviorally identical to the official
 
 test("an existing official budget conflict is not masked by default retention scaling", async () => {
   for (const Engine of [BasicCompactionEngine, ConfigurableThresholdCompactionEngine]) {
-    const f = fixture(131_072, 1000, { retainTokens: undefined }, Engine);
+    const f = fixture(131_072, 1000, { retainTail: true, headroomTokens: 122_880, maxTokens: 65_536, minSummaryTokens: 1024 }, Engine);
     f.header.config.maxTokens = 57_344;
     await assert.rejects(f.engine.compactPressure(f.agent, f.header, new AbortController().signal, true),
       /retainTokens \(11796\).*8192/);
+  }
+  for (const Engine of [BasicCompactionEngine, ConfigurableThresholdCompactionEngine]) {
+    const f = fixture(262_144, 1000, { thresholdRatio: 0.99, headroomTokens: 4096 }, Engine);
+    await assert.rejects(f.engine.compactPressure(f.agent, f.header, new AbortController().signal, true),
+      /minSummaryTokens/);
   }
 });
 
 test("official retention selects the same range on the absolute-threshold path", async () => {
   const official = fixture(1_048_576, 131_072, {
     thresholdRatio: 0.125,
+    retainTail: true,
     retainTokens: 100,
   }, BasicCompactionEngine);
   const local = fixture(1_048_576, 131_072, {
     thresholdTokens: 131_072,
+    retainTail: true,
     retainTokens: 100,
   });
   const officialResult = await official.engine.compactPressure(official.agent, official.header, new AbortController().signal, false);
@@ -269,24 +281,26 @@ test("official retention selects the same range on the absolute-threshold path",
   assert.deepEqual(local.ranges, official.ranges);
 });
 
-test("official pruning can cancel an absolute-threshold compaction after remeasurement", async () => {
-  async function run(EngineClass, config) {
+test("overflow recovery prunes while step pressure matches the official engine path", async () => {
+  async function run(EngineClass, config, trigger) {
     const value = fixture(1_048_576, 131_072, config, EngineClass);
     let pruneCalls = 0;
     value.ctx.get = (name) => name === "toolResultPruner" ? {
-      pruneSession: () => {
-        pruneCalls += 1;
-        value.measurement.totalTokens = 131_071;
-      },
+      pruneSession: () => { pruneCalls += 1; },
     } : undefined;
-    const result = await value.engine.compactPressure(value.agent, value.header, new AbortController().signal, false);
+    const result = await value.engine.compactIfNeeded(value.agent, trigger, new AbortController().signal);
     return { result, pruneCalls, ranges: value.ranges };
   }
 
-  const official = await run(BasicCompactionEngine, { thresholdRatio: 0.125 });
-  const local = await run(ConfigurableThresholdCompactionEngine, { thresholdTokens: 131_072 });
-  assert.deepEqual(local, official);
-  assert.deepEqual(local, { result: null, pruneCalls: 1, ranges: [] });
+  const officialPressure = await run(BasicCompactionEngine, { thresholdRatio: 0.125 }, "pressure");
+  const localPressure = await run(ConfigurableThresholdCompactionEngine, { thresholdTokens: 131_072 }, "pressure");
+  assert.deepEqual(localPressure, officialPressure);
+  assert.equal(localPressure.pruneCalls, 0);
+
+  const officialOverflow = await run(BasicCompactionEngine, { thresholdRatio: 0.125 }, "context-overflow");
+  const localOverflow = await run(ConfigurableThresholdCompactionEngine, { thresholdTokens: 131_072 }, "context-overflow");
+  assert.deepEqual(localOverflow, officialOverflow);
+  assert.equal(localOverflow.pruneCalls, 1);
 });
 
 test("overflow recovery and manual no-op behavior stay on the official engine path", async (t) => {
@@ -304,8 +318,8 @@ test("overflow recovery and manual no-op behavior stay on the official engine pa
   await t.test("compactNow with no useful range", async () => {
     async function run(EngineClass) {
       const value = fixture(1_048_576, 1_000, {}, EngineClass);
-      value.measurement.nodes = value.measurement.nodes.slice(0, 1);
-      value.session.surface.nodes = value.session.surface.nodes.slice(0, 1);
+      value.measurement.nodes = value.measurement.nodes.slice(1);
+      value.session.surface.nodes = value.session.surface.nodes.slice(1);
       let maintenanceCalls = 0;
       const agent = {
         ...value.agent,

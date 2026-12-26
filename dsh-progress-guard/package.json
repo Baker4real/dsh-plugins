@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-progress-guard",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "private": true,
   "type": "module",
   "description": "Suppress repeated progress in the Host stream and leave chat presentation to DSH.",
@@ -13,9 +13,9 @@
   "scripts": {
     "check": "node scripts/check.mjs"
   },
-  "engines": { "dsh": "0.3.0-rc.5" },
+  "engines": { "dsh": "0.4.0-rc.1" },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
     "zod": "^4.4.3"
   },
   "dsh": {

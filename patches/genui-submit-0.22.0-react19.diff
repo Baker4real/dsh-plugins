@@ -1,8 +1,8 @@
 diff --git a/upstream/src/client/blocks/charts.tsx b/bundle/src/client/blocks/charts.tsx
-index 4bca3ff..afcaea7 100644
+index 0b94801..0a9ea57 100644
 --- a/upstream/src/client/blocks/charts.tsx
 +++ b/bundle/src/client/blocks/charts.tsx
-@@ -557,7 +557,7 @@ function ChartTip({ tip }: { tip: TipState | null }) {
+@@ -640,7 +640,7 @@ function ChartTip({ tip }: { tip: TipState | null }) {
  
  /** Measured plot width. Charts draw in CSS pixels: 1 SVG unit = 1px, so axis
   *  text keeps its designed size at every container width. */
@@ -12,10 +12,10 @@ index 4bca3ff..afcaea7 100644
    const [width, setWidth] = useState(560)
    useLayoutEffect(() => {
 diff --git a/upstream/src/client/blocks/map.tsx b/bundle/src/client/blocks/map.tsx
-index 7776d71..7471e1b 100644
+index b819e17..f5d653f 100644
 --- a/upstream/src/client/blocks/map.tsx
 +++ b/bundle/src/client/blocks/map.tsx
-@@ -18,7 +18,7 @@ export function MapNode({ node: raw, answers }: { node: GenuiMap; answers?: Answ
+@@ -25,7 +25,7 @@ export function MapNode({ node: raw, answers }: { node: GenuiMap; answers?: Answ
    const selected = node.locations.some(location => location.id === candidate) ? candidate : ''
    const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
    const canvas = useRef<HTMLDivElement>(null)
@@ -25,7 +25,7 @@ index 7776d71..7471e1b 100644
    const latest = useRef({ node, selected, answers, t })
    latest.current = { node, selected, answers, t }
 diff --git a/upstream/src/client/blocks/render-node.tsx b/bundle/src/client/blocks/render-node.tsx
-index b56e5e4..75cc2f3 100644
+index c12ef9c..e1dd9cd 100644
 --- a/upstream/src/client/blocks/render-node.tsx
 +++ b/bundle/src/client/blocks/render-node.tsx
 @@ -249,7 +249,7 @@ export function renderNode(

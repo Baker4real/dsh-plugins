@@ -2,7 +2,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-progress-guard-ui-check',
   factory() {
     return {
-      inject: ['uiWorkspace', 'timer', 'sessions'],
+      inject: ['uiWorkspace', 'std:timer', 'sessions'],
       apply(ctx) {
         const sessionId = 'session-ed38658d-1cc0-429f-ad8a-01805498863e';
         const progressText = '官方把这张上下文卡片直接写在输入框组件里，没有可往卡片内部追加内容的插槽。我会用现有 dock 插槽放置同一风格的压缩余量入口，这样不改官方包，也不会影响原有上下文卡片和压缩行为。';
@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
             const process = [...document.querySelectorAll('[data-chat-flow-kind="turn-process"]')].find(item => item.getAttribute('data-chat-turn') === turn);
             const toggle = process?.querySelector('button[aria-expanded="false"]') ?? process?.querySelector('button');
             if (details[0].getBoundingClientRect().height === 0) toggle?.click();
-            ctx.timer.timeout(() => details[0].scrollIntoView({ block: 'center' }), 300);
+            ctx.std.timer.timeout(() => details[0].scrollIntoView({ block: 'center' }), 300);
           }
         };
         const observer = new MutationObserver(check);
@@ -48,7 +48,7 @@ window.__ModuleLoader__.load({
           });
           return () => observer.disconnect();
         }, 'progress-smoke: open real verification session');
-        ctx.timer.timeout(() => { check(); if (status.state === 'waiting') status.state = 'timeout'; observer.disconnect(); }, 15000);
+        ctx.std.timer.timeout(() => { check(); if (status.state === 'waiting') status.state = 'timeout'; observer.disconnect(); }, 15000);
         ctx.effect(() => () => ctx.uiWorkspace.openSession('session-93a054ce-cc0e-4801-9e73-2407c6af7877'), 'progress-smoke: restore repair conversation');
       },
     };

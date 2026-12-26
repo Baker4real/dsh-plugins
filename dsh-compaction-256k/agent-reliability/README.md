@@ -1,6 +1,6 @@
 # 来源与读取保障
 
-1.1.2 面向 DSH 0.3.0-rc.5（兼容 `^0.3.0-rc.1`）。此 Host bundle 包装已挂载工具并使用官方 `llm/stream` 扩展点，不改写 DSH、GenUI、Magpie 发行文件或 profile 配置。
+1.1.3 面向 DSH 0.4.0-rc.1（兼容 `^0.4.0-rc.1`）。此 Host bundle 包装已挂载工具并使用官方 `llm/stream` 扩展点，不改写 DSH、GenUI、Magpie 发行文件或 profile 配置。
 
 原生根按 Agent 可见工具注册网页、技能重载与 GenUI 分段入口。Exa 调用沿用 `toolStep`、Agent 和取消信号，当前步骤未声明或已撤回的 Magpie 定义不可调用。PTC 根仅直接公开 `run_code`，内部工具由官方 SDK 调度。本插件不枚举或直接调用隐藏绑定。嵌套提问仍受严格校验，技能去重使用 `exec.definition` 和当前可见正文，在回执中提示通过返回值的 `content` 读取原文。内部派发日志本身不能证明模型看到了完整正文。
 

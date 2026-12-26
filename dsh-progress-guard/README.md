@@ -7,7 +7,7 @@ intent: 说明独立插件的修复行为、安装边界、验证和回滚方式
 
 # 进度防复读
 
-`@local/dsh-progress-guard` 1.2.4 适配 DSH `0.3.0-rc.5`，只在 Host 处理重复进度。聊天展示和折叠由官方界面负责。人工等待由独立的 [goal-wait](goal-wait/README.md) bundle 提供。旧版接管 `assistant-step` 的历史验收见 [实施验证](docs/verification.md)。
+`@local/dsh-progress-guard` 1.2.5 适配 DSH `0.4.0-rc.1`，只在 Host 处理重复进度。聊天展示和折叠由官方界面负责。人工等待由独立的 [goal-wait](goal-wait/README.md) bundle 提供。旧版接管 `assistant-step` 的历史验收见 [实施验证](docs/verification.md)。
 
 ## 行为
 

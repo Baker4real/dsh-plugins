@@ -1,6 +1,6 @@
 autoInstallPeers: false
 minimumReleaseAgeExclude:
-  - '@changfenhuang/dsh-genui@0.19.0'
+  - '@changfenhuang/dsh-genui@0.22.0'
 peerDependencyRules:
   ignoreMissing:
     - '@deepseek-ai/dsh-agent'
