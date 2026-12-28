@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fixture, tick, waitArgs } from './fixture.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110';
 mkdirSync(root, { recursive: true });
 const config = { receiptRoots: [root], receiptPollMs: 250, maxReceiptSeconds: 30 };
 const settle = async () => { for (let n = 0; n < 30; n++) await tick(); };

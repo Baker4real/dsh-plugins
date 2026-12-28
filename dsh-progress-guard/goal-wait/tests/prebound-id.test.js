@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fixture, tick, waitArgs } from './fixture.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110';
 
 test('prebound wait_id rejects invalid or receipt-less ids and cannot replace or replay an existing wait', async () => {
   const f = await fixture({ config: { receiptRoots: [root] } });

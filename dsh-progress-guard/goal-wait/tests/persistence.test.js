@@ -5,7 +5,7 @@ import { Context } from '@deepseek-ai/cordis';
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl';
 import { fixture, tick, waitArgs } from './fixture.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110/persistence';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110/persistence';
 
 test('official JSONL reopen preserves the reply gate and keeps the goal disarmed', async () => {
   const storageCtx = new Context();

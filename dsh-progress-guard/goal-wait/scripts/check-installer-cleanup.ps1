@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 . 'D:/agents/projects/misc/dsh-desktop-caption-visibility/Installer.Common.ps1'
-$root = 'D:/Codex/evidence/dsh-goal-wait-20261110'
+$root = 'D:/agents/evidence/dsh-goal-wait-20261110'
 $ids = @('41d5501d-dc71-423d-91dd-c96ab3c49b0b','38e0204a-2306-4851-8e6a-90bba6be6118','f8d57763-3d57-44d9-a416-dec3109f495a','a21abcf4-253f-40ab-ae0f-aba90156d976')
 $results = foreach ($id in $ids) {
   $directory = Join-Path $root ('cross-installer-' + $id)

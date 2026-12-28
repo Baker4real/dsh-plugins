@@ -9,7 +9,7 @@ import { mountWaitLoop } from './host.js';
 import * as WaitPlugin from '../index.js';
 import { tick } from './fixture.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110';
 
 test('real tool pipeline binds a prestarted producer nonce and its atomic success receipt resumes exactly one official round', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });

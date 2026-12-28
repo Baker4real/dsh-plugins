@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fixture, tick, waitArgs } from './fixture.js';
 import * as WaitPlugin from '../index.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110';
 mkdirSync(root, { recursive: true });
 const config = { receiptRoots: [root], receiptPollMs: 250, maxReceiptSeconds: 30 };
 const settle = async () => { for (let n = 0; n < 10; n++) await tick(); };

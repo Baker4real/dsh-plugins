@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$FixtureDirectory, [Parameter(Mandatory)][st
 $ErrorActionPreference = 'Stop'
 . (Join-Path $InstallerRoot 'Installer.Common.ps1')
 $directory = [IO.Path]::GetFullPath($FixtureDirectory)
-if (-not $directory.StartsWith('D:\Codex\evidence\dsh-goal-wait-20261110\cross-installer-', [StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture directory is outside the owned integration evidence scope.' }
+if (-not $directory.StartsWith('D:\agents\evidence\dsh-goal-wait-20261110\cross-installer-', [StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture directory is outside the owned integration evidence scope.' }
 $run = Join-Path $directory 'run'
 $state = Read-Json (Join-Path $run 'installer-state.json')
 $original = Read-Json (Join-Path $directory 'original-ready.json')

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fixture, tick, waitArgs } from './fixture.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110';
 mkdirSync(root, { recursive: true });
 
 for (const exact of [true, false]) {

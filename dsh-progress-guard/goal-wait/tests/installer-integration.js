@@ -13,7 +13,7 @@ import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm';
 import { mountWaitLoop } from './host.js';
 import * as WaitPlugin from '../index.js';
 
-const own = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const own = 'D:/agents/evidence/dsh-goal-wait-20261110';
 const installerRoot = 'D:/agents/projects/misc/dsh-desktop-caption-visibility';
 const pwsh = 'C:/Program Files/PowerShell/7/pwsh.exe';
 const nonce = randomUUID();

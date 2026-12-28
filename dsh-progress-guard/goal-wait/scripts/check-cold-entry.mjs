@@ -18,7 +18,7 @@ if (!process.versions.electron) {
 } else {
   const source = resolve(dirname(script), '..');
   const manifest = JSON.parse(readFileSync(`${source}/package.json`, 'utf8'));
-  const root = `D:/Codex/evidence/dsh-goal-wait-20261110/native-cold-${randomUUID()}`;
+  const root = `D:/agents/evidence/dsh-goal-wait-20261110/native-cold-${randomUUID()}`;
   mkdirSync(root, { recursive: true });
   const result = { status: 'running', version: manifest.version, sourceEntry: manifest.exports['.'], noRegisterHooks: true, scope: 'Native ESM public export and exact cold-entry source closure; Host SDK bare-import aliases still require actual activation.', resolved: {} };
   try {

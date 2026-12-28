@@ -5,7 +5,7 @@ import { estimateToolsTokens } from '@deepseek-ai/dsh-token-meter/estimate';
 import { projectToolSchema } from '@deepseek-ai/dsh-tools';
 import { fixture } from './fixture.js';
 
-const root = 'D:/Codex/evidence/dsh-goal-wait-20261110';
+const root = 'D:/agents/evidence/dsh-goal-wait-20261110';
 
 test('current Host compiler exposes two tools and rejects malformed arguments before goal authority changes', async () => {
   const f = await fixture({ driver: false });
