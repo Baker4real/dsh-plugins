@@ -1,6 +1,6 @@
 # 本机 npm 插件补丁
 
-补丁只用于文件名标明的精确版本。`pnpm patch` / `patch-commit` 补丁按 `D:/Codex/tools/dsh-maint/Invoke-DshPatchedPluginUpgrade.ps1` 的受管流程迁移。源码差异另按各自的构建说明验证，不直接套用到其他版本。
+补丁只用于文件名标明的精确版本。`pnpm patch` / `patch-commit` 补丁按 `D:/agents/hosts/dsh/maint/Invoke-DshPatchedPluginUpgrade.ps1` 的受管流程迁移。源码差异另按各自的构建说明验证，不直接套用到其他版本。
 
 - [GenUI 0.22.0 内联分组提交](genui-submit/README.md)：基于原生支持 DSH 0.4 的上游 `0.22.0`，仅修补客户端分组提交与 React 19 `ref`/`inert` 兼容。使用本地安装归档，升级前重新验证。
 

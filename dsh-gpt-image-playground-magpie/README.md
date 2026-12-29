@@ -78,7 +78,7 @@ npm run check
 
 ## UI 验证
 
-`scripts/verify-workbench-profile.mjs` 只输出目标 profile 的白名单字段和布尔检查，不输出任何 API Key 或其他供应商配置。退出码：`0` 全部通过，`1` 配置不完整，`2` 数据源不可用。
+`scripts/verify-workbench-profile.mjs` 只输出目标 profile 及生图参数（`params.size`、`quality`、`complexity`、`output_format`、`n`、`background`）的白名单字段和布尔检查，不输出任何 API Key、提示词草稿或其他供应商配置。可附加 `--expect-size <WxH|auto>` 额外断言目标出图尺寸（例如 4K 1:1 对应的 `2880x2880`）。退出码：`0` 全部通过，`1` 配置不完整或尺寸不符，`2` 数据源不可用。
 
 获得浏览器操作授权后，优先按 `web-access` skill 的前置检查复用 CDP Proxy，再只读当前已打开的工作台 iframe；脚本不创建 tab、不点击、不写页面状态：
 

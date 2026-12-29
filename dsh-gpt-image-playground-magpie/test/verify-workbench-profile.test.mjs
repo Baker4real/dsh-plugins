@@ -152,3 +152,52 @@ test('CDP reads the existing workbench frame and final output drops unexpected s
   assert.equal(result.profile.extra, undefined)
   assert.equal(result.profile.apiKey, undefined)
 })
+
+test('params projection exposes only safe generation fields and --expect-size gates mismatches', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'magpie-params-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const root = JSON.stringify({
+    state: {
+      settings: {
+        ...settings(),
+        profiles: [
+          { id: 'unrelated', apiKey: 'other-provider-secret', baseUrl: 'https://unrelated.example' },
+          { ...profile, selectedModel: 'ai/gpt-image-2.6-sunburst', apiKey: 'magpie-local' },
+        ],
+      },
+      params: {
+        size: '2880x2880',
+        quality: 'max',
+        complexity: 'high',
+        output_format: 'png',
+        n: 1,
+        background: 'auto',
+        extraSecret: 'must-not-leak-param',
+      },
+      prompt: 'private user prompt must not leak',
+    },
+    version: 3,
+  })
+  writeFileSync(join(directory, '000010.log'), Buffer.concat([Buffer.from([0x00]), Buffer.from(root, 'utf16le')]))
+
+  const projected = readLeveldbProfile(directory)
+  const okResult = verifyProjection(projected, { expectedSize: '2880x2880' })
+  assert.equal(okResult.ok, true)
+  assert.equal(okResult.checks.expectedSize, true)
+  assert.equal(okResult.profile.selectedModel, 'ai/gpt-image-2.6-sunburst')
+  assert.deepEqual(okResult.params, {
+    size: '2880x2880',
+    quality: 'max',
+    complexity: 'high',
+    output_format: 'png',
+    n: 1,
+    background: 'auto',
+  })
+  const output = JSON.stringify(okResult)
+  assert.ok(!output.includes('must-not-leak-param'))
+  assert.ok(!output.includes('private user prompt'))
+
+  const mismatchResult = verifyProjection(projected, { expectedSize: '1024x1024' })
+  assert.equal(mismatchResult.ok, false)
+  assert.equal(mismatchResult.checks.expectedSize, false)
+})

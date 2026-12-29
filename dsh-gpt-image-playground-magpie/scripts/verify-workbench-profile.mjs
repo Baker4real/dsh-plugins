@@ -13,7 +13,20 @@ export const EXPECTED_MODELS = ['ai/gpt-image-2.6-sunburst', 'ai/gpt-image-2.6-f
 const STORE_KEY = 'gpt-image-playground'
 const APP_FRAME = '/plugins/dsh-gpt-image-playground/app/'
 
-function project(settings) {
+function projectParams(params) {
+  if (!params || typeof params !== 'object') return null
+  return {
+    size: typeof params.size === 'string' ? params.size : null,
+    quality: typeof params.quality === 'string' ? params.quality : null,
+    complexity: typeof params.complexity === 'string' ? params.complexity : null,
+    output_format: typeof params.output_format === 'string' ? params.output_format : null,
+    n: typeof params.n === 'number' ? params.n : null,
+    background: typeof params.background === 'string' ? params.background : null,
+  }
+}
+
+function project(state) {
+  const settings = state?.settings ?? state
   const profiles = Array.isArray(settings?.profiles) ? settings.profiles : []
   const profile = profiles.find((item) => item?.id === PROFILE_ID)
   return {
@@ -26,16 +39,20 @@ function project(settings) {
           provider: profile.provider,
           baseUrl: profile.baseUrl,
           model: profile.model,
+          ...(typeof profile.selectedModel === 'string' ? { selectedModel: profile.selectedModel } : {}),
           apiMode: profile.apiMode,
           hasApiKey: typeof profile.apiKey === 'string' && profile.apiKey.length > 0,
         }
       : null,
+    params: projectParams(state?.params),
   }
 }
 
-export function verifyProjection(projected) {
+export function verifyProjection(projected, options = {}) {
   const profile = projected?.profile
   const models = typeof profile?.model === 'string' ? profile.model.split(',').map((item) => item.trim()) : []
+  const safeParams = projectParams(projected?.params)
+  const expectedSize = typeof options?.expectedSize === 'string' && options.expectedSize.trim().length > 0 ? options.expectedSize.trim() : undefined
   const checks = {
     profilePresent: projected?.present === true,
     active: projected?.active === true,
@@ -43,6 +60,7 @@ export function verifyProjection(projected) {
     routeUrl: typeof profile?.baseUrl === 'string' && profile.baseUrl.replace(/\/+$/, '').endsWith(ROUTE_SUFFIX),
     imagesApi: profile?.apiMode === 'images',
     hasRequiredKey: profile?.hasApiKey === true,
+    ...(expectedSize !== undefined ? { expectedSize: safeParams?.size === expectedSize } : {}),
   }
   const safeProfile = profile
     ? {
@@ -51,11 +69,12 @@ export function verifyProjection(projected) {
         provider: profile.provider,
         baseUrl: profile.baseUrl,
         model: profile.model,
+        ...(typeof profile.selectedModel === 'string' ? { selectedModel: profile.selectedModel } : {}),
         apiMode: profile.apiMode,
         hasApiKey: profile.hasApiKey === true,
       }
     : null
-  return { ok: Object.values(checks).every(Boolean), checks, profile: safeProfile }
+  return { ok: Object.values(checks).every(Boolean), checks, profile: safeProfile, ...(safeParams ? { params: safeParams } : {}) }
 }
 
 /** Parse the first complete JSON object without consuming any following LevelDB bytes. */
@@ -274,7 +293,7 @@ export function readLeveldbProfile(directory) {
     const detail = formatErrors.length > 0 ? ` (${formatErrors.join('; ')})` : ''
     throw new Error(`no parsable ${PROFILE_ID} profile found in ${directory}${detail}`)
   }
-  return project(latest.root.state.settings)
+  return project(latest.root.state)
 }
 
 async function cdpJson(base, path, init) {
@@ -303,7 +322,9 @@ export async function readCdpProfile(base = 'http://localhost:3456', targetHint 
   if (!frame) throw new Error('the selected DSH tab has no loaded GPT Image Playground frame; open 生图工作台 first')
   const expression = `(() => {
     const root = JSON.parse(localStorage.getItem(${JSON.stringify(STORE_KEY)}) || 'null');
-    const settings = root && root.state && root.state.settings;
+    const state = root && root.state;
+    const settings = state && state.settings;
+    const params = state && state.params;
     const profiles = settings && Array.isArray(settings.profiles) ? settings.profiles : [];
     const p = profiles.find((item) => item && item.id === ${JSON.stringify(PROFILE_ID)});
     return {
@@ -311,7 +332,16 @@ export async function readCdpProfile(base = 'http://localhost:3456', targetHint 
       active: settings && settings.activeProfileId === ${JSON.stringify(PROFILE_ID)},
       profile: p ? {
         id: p.id, name: p.name, provider: p.provider, baseUrl: p.baseUrl,
-        model: p.model, apiMode: p.apiMode, hasApiKey: typeof p.apiKey === 'string' && p.apiKey.length > 0,
+        model: p.model, selectedModel: typeof p.selectedModel === 'string' ? p.selectedModel : undefined,
+        apiMode: p.apiMode, hasApiKey: typeof p.apiKey === 'string' && p.apiKey.length > 0,
+      } : null,
+      params: params && typeof params === 'object' ? {
+        size: typeof params.size === 'string' ? params.size : null,
+        quality: typeof params.quality === 'string' ? params.quality : null,
+        complexity: typeof params.complexity === 'string' ? params.complexity : null,
+        output_format: typeof params.output_format === 'string' ? params.output_format : null,
+        n: typeof params.n === 'number' ? params.n : null,
+        background: typeof params.background === 'string' ? params.background : null,
       } : null,
     };
   })()`
@@ -331,13 +361,14 @@ export async function main(argv = process.argv.slice(2)) {
       cdp: { type: 'string' },
       target: { type: 'string', default: '' },
       leveldb: { type: 'string' },
+      'expect-size': { type: 'string' },
     },
   })
   if ([values.cdp !== undefined, values.leveldb !== undefined].filter(Boolean).length !== 1) {
     throw new Error('choose exactly one source: --cdp http://localhost:3456 or --leveldb <directory>')
   }
   const projected = values.cdp !== undefined ? await readCdpProfile(values.cdp, values.target) : readLeveldbProfile(values.leveldb)
-  const result = verifyProjection(projected)
+  const result = verifyProjection(projected, { expectedSize: values['expect-size'] })
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
   return result.ok ? 0 : 1
 }

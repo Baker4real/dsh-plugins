@@ -12,7 +12,7 @@ intent: 供评审阶段把关跨文件一致性、插件边界、中间件合作
 ## 1. 宿主非侵入与扩展边界
 
 - 优先使用官方 Cordis 扩展点（`llm/stream`、`tools.guard`、`tools/post-execute`、投影与官方服务接口）实现兜底或增强；不要在插件代码中直接改写用户现场 profile（`cordis.yml` / `cordis.patch.yml`）或官方 `app.asar`。
-- 确需修改官方 `app.asar` 时，改动必须登记到 `D:/Codex/tools/dsh-maint/local-patches.json`，使用精确基线校验，不得以未登记的就地替换代替。
+- 确需修改官方 `app.asar` 时，改动必须登记到 `D:/agents/hosts/dsh/maint/local-patches.json`，使用精确基线校验，不得以未登记的就地替换代替。
 
 ## 2. 中间件与多插件合作
 
@@ -27,7 +27,7 @@ intent: 供评审阶段把关跨文件一致性、插件边界、中间件合作
 ## 4. 可观察行为测试与真实宿主验收
 
 - 单元测试验证公开行为、边界条件与负控（不该触发的分支、并发/取消、部分输出已产生等场景），避免绑定易漂移的私有实现细节。
-- 涉及 Cordis 挂载生命周期、`AgentLoop`、工具执行管线或 `app.asar` 模块契约的改动，须使用真实宿主模块夹具（参考 `dsh-progress-guard/goal-wait/tests/agent-loop.test.js`）和 `D:/Codex/tools/dsh-maint/Invoke-DshEvalCompat.ps1` 验证，不得只靠手工 stub 宣称已兼容。
+- 涉及 Cordis 挂载生命周期、`AgentLoop`、工具执行管线或 `app.asar` 模块契约的改动，须使用真实宿主模块夹具（参考 `dsh-progress-guard/goal-wait/tests/agent-loop.test.js`）和 `D:/agents/hosts/dsh/maint/Invoke-DshEvalCompat.ps1` 验证，不得只靠手工 stub 宣称已兼容。
 
 ## 5. 包契约、文档与多语言一致性
 
@@ -48,4 +48,4 @@ intent: 供评审阶段把关跨文件一致性、插件边界、中间件合作
 
 - **语法、相对路径与宿主 `peerDependencies` 边界**：`node scripts/check-source.mjs`（CI `portable-checks` 与 `.githooks/pre-commit` 自动运行）。
 - **子包行为回归**：[CI](.github/workflows/check.yml) 和本地提交前检查共用[桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)，覆盖范围和本机补充检查见矩阵。
-- **宿主兼容与本地补丁预检**：`D:/Codex/tools/dsh-maint/Invoke-DshEvalCompat.ps1` 与 `Invoke-DshHostUpgradePreflight.ps1`。
+- **宿主兼容与本地补丁预检**：`D:/agents/hosts/dsh/maint/Invoke-DshEvalCompat.ps1` 与 `Invoke-DshHostUpgradePreflight.ps1`。

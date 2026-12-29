@@ -21,6 +21,6 @@
 跨文件和插件边界评审见 [CODING_STANDARDS.md](CODING_STANDARDS.md)。安装、移除和路径变更按包内说明使用宿主 `plugin_manager`，根据 application/nextStep 验证。
 
 - 本地提交前护栏位于 `.githooks/pre-commit`（调用 `scripts/pre-commit.mjs`，启用方式：`git config core.hooksPath .githooks`），按改动目录自动跑 `scripts/check-source.mjs` 与受影响包单测。
-- 宿主升级先看 [桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)。等各包改动冻结后串行跑整仓与 Desktop 检查。编写离线 `AgentLoop` 夹具时复用 [宿主服务装配](dsh-progress-guard/goal-wait/tests/host.js)。单包版本预检使用 `D:/Codex/tools/dsh-maint/Invoke-DshEvalCompat.ps1`。
+- 宿主升级先看 [桌面兼容矩阵](DESKTOP_COMPATIBILITY.md)。等各包改动冻结后串行跑整仓与 Desktop 检查。编写离线 `AgentLoop` 夹具时复用 [宿主服务装配](dsh-progress-guard/goal-wait/tests/host.js)。单包版本预检使用 `D:/agents/hosts/dsh/maint/Invoke-DshEvalCompat.ps1`。
 
 公开 Git 只收源码、测试、文档、锁文件和分发资源。凭据、依赖、profile 和本机运行证据留在仓库外。
