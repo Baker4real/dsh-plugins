@@ -38,7 +38,8 @@ export async function apply(ctx, config = {}) {
   const releasing = new Map();
   const pending = new Set();
   let stopping = false;
-  const live = agent => agent !== undefined && !stopping && ctx.fiber.state === 2 && ctx.agents.get(agent.id) === agent;
+  const fiberReady = () => ctx.fiber.isReady ?? ctx.fiber.state === 2;
+  const live = agent => agent !== undefined && !stopping && fiberReady() && ctx.agents.get(agent.id) === agent;
   // DSH 0.2.2-rc.2 removed AgentRegistry.roots(); its upgrade guide selects ordinary agents by session origin,
   // which the subagent service already sets on rc.1 too.
   const topLevel = agent => agent.session.header.origin !== 'subagent';
@@ -80,7 +81,7 @@ export async function apply(ctx, config = {}) {
     const observation = { waitId: wait.waitId, timer: undefined, checks: 0 };
     observations.set(agent, observation);
     function poll() {
-      if (!live(agent) || ctx.fiber.state !== 2 || observations.get(agent) !== observation) return;
+      if (!live(agent) || !fiberReady() || observations.get(agent) !== observation) return;
       const current = stateOf(agent).wait;
       const goal = ctx.goals.get(agent);
       if (current?.status !== 'waiting' || current.waitId !== wait.waitId || !sameRef(goal, wait.goalRef) || goal.activation !== 'disarmed' || goal.phase !== 'active') { stopObservation(agent); return; }

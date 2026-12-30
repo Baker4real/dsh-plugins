@@ -24,9 +24,9 @@ export async function apply(ctx) {
   let handle, report = { status: 'failed', sessionId, externalModelRequests: 0 };
   try {
     handle = await ctx.agents.create({
-      sessionId, meta: { cwd: fileURLToPath(new URL('../../', import.meta.url)), agentPreset: 'cordis' },
+      sessionId, meta: { cwd: fileURLToPath(new URL('../../', import.meta.url)), agentPreset: 'ptc' },
       agentOptions: { provider, model: 'repair' },
-      setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'cordis'); },
+      setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'ptc'); },
     });
     const agent = handle.agent;
     const signal = AbortSignal.timeout(45000);

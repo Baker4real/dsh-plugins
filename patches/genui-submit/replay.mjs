@@ -36,9 +36,18 @@ const tsdown = join(here, 'node_modules/tsdown/dist/run.mjs');
 function build(config) {
   run(pkg, process.execPath, [tsdown, '--config', join(work, config), '--no-clean', '--log-level', 'warn']);
 }
-// Upstream 0.22.0 ships native DSH 0.4 / dsh-session-store host support and peer ranges.
-// Keep lib/index.js, engines, and all peerDependencies verbatim; only rebuild the client.
-manifest.version = '0.22.0-submit.1';
+// Upstream 0.22.0 ships native DSH 0.4 / dsh-session-store host support, but caps engines.dsh
+// and @deepseek-ai/dsh-* peers at <0.4.1-0. Keep lib/index.js verbatim, extend those verified
+// ranges to 0.4.1-alpha.1, and rebuild only the client.
+const verifiedDsh = '0.4.1-alpha.1';
+const extendDshRange = range => range.includes(verifiedDsh) ? range : `${range} || ${verifiedDsh}`;
+manifest.version = '0.22.0-submit.2';
+manifest.engines.dsh = extendDshRange(manifest.engines.dsh);
+for (const name of Object.keys(manifest.peerDependencies)) {
+  if (name.startsWith('@deepseek-ai/dsh-')) {
+    manifest.peerDependencies[name] = extendDshRange(manifest.peerDependencies[name]);
+  }
+}
 writeFileSync(join(pkg, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 
 const apply = patch => {

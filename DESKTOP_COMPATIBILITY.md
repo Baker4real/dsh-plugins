@@ -7,11 +7,11 @@ intent: 核对自有插件的 DSH 版本、CI 覆盖和本机 Electron 门禁，
 
 # Desktop 兼容矩阵
 
-[矩阵定义](scripts/compat-matrix.mjs)维护 DSH `0.4.0-rc.1` 和自有 bundle 的目录、包名与 Client 边界。新增包时同步登记。[覆盖测试](scripts/compat-matrix.test.mjs)将矩阵与 Git 可见的 bundle 清单比对，包括未跟踪的新包。只有明确列出的夹具不参与比对。
+[矩阵定义](scripts/compat-matrix.mjs)维护 DSH `0.4.1-alpha.1` 和自有 bundle 的目录、包名与 Client 边界。新增包时同步登记。[覆盖测试](scripts/compat-matrix.test.mjs)将矩阵与 Git 可见的 bundle 清单比对，包括未跟踪的新包。只有明确列出的夹具不参与比对。
 
 ## 检查入口
 
-先对照 profile 的依赖和已选择列表，保留关闭项。宿主刚升级时先运行只读探针 `node scripts/dsh-upgrade-probe.mjs`（自动经 Electron Node 模式读取打包 `app.asar`），一次列出当前 DSH 与 `cordis`/`schemastery`/`zod` 版本、五个预设指纹漂移、`dsh-hmr` 方法行号、内置 `upgrade-guide` 变更项与内置 `pnpm` 路径；细查包内源码再用 `dsh-compaction-256k/scripts/dsh-inspect.mjs`。`plugin_list_compact` 支持 `action: "list_bundles"`、`summary: true` 和按 `name` 筛选。该工具缺失时，优先汇总 `Invoke-DshHostUpgradePreflight.ps1` 输出的原始 JSON。需要确认安装来源、开关或运行行时，用官方 `plugin_manager` 的 `list_bundles` 或 `list_plugins` 按 `offset` 和 `limit` 小页核查。两者均不支持 `name`。
+先对照 profile 的依赖和已选择列表，保留关闭项。宿主刚升级时先运行只读探针 `node scripts/dsh-upgrade-probe.mjs`（自动经 Electron Node 模式读取打包 `app.asar`），一次列出当前 DSH 与 `cordis`/`schemastery`/`zod` 版本、四个预设指纹漂移、`dsh-hmr` 方法行号、内置 `upgrade-guide` 变更项与内置 `pnpm` 路径；细查包内源码再用 `dsh-compaction-256k/scripts/dsh-inspect.mjs`。`plugin_list_compact` 支持 `action: "list_bundles"`、`summary: true` 和按 `name` 筛选。该工具缺失时，优先汇总 `Invoke-DshHostUpgradePreflight.ps1` 输出的原始 JSON。需要确认安装来源、开关或运行行时，用官方 `plugin_manager` 的 `list_bundles` 或 `list_plugins` 按 `offset` 和 `limit` 小页核查。两者均不支持 `name`。
 
 ```sh
 node scripts/compat-report.mjs REPORT.json [OFFSET]
@@ -36,7 +36,7 @@ node scripts/check-compat.mjs --desktop
 
 1. **便携矩阵**只需压缩主包的开发依赖。使用实际 `dsh-app-boot` 解析各包补丁并求值，不传豁免；另独立检查 DSH peers，避免 `engines.dsh` 优先级遮住过期声明。未声明 DSH 范围只代表没有这项限制。补丁插入项、主入口与 Client 入口须存在且在 `files` 内。行为测试的 [SDK 加载器](scripts/compat-sdk.mjs)从主包和 `dsh-tools` 的 peer 中解析同一套目标版本，既不创建根依赖，也不改插件解析规则。
 2. **可靠性 pin 核对**在可靠性子包安装后执行，逐个比对声明、实际解析版本和矩阵目标。便携矩阵重放提问守卫和搜索参数测试。独立子包执行完整 SDK 回归，第三个入口再用 ASAR 重跑。
-3. **本机 Desktop**需要 Windows 上已安装的 Electron、对应资源目录和项目既有本机检查前提。设置 `DSH_DESKTOP_EXE` 指向实际 `DeepSeek Harness.exe`（未设置时依次回退 `DSH_NODE_EXECUTABLE` 与本机默认安装路径）。默认读取同级 `resources`，可通过 `DSH_DESKTOP_RESOURCES` 明确指定匹配目录。先核对 ASAR 中 CLI、SDK 与 Client 注入包版本并导入各包 Host 入口，再检查用户文本解析、五个上游预设、压缩主包与压力路径、可靠性、技能目录守卫、日更守卫、进度、DevTools 和目标等待。目标等待使用官方 `conversation.chat.turnTail`，无需修改 Chat 安装包。
+3. **本机 Desktop**需要 Windows 上已安装的 Electron、对应资源目录和项目既有本机检查前提。设置 `DSH_DESKTOP_EXE` 指向实际 `DeepSeek Harness.exe`（未设置时依次回退 `DSH_NODE_EXECUTABLE` 与本机默认安装路径）。默认读取同级 `resources`，可通过 `DSH_DESKTOP_RESOURCES` 明确指定匹配目录。先核对 ASAR 中 CLI、SDK 与 Client 注入包版本并导入各包 Host 入口，再检查用户文本解析、四个上游预设、压缩主包与压力路径、可靠性、技能目录守卫、日更守卫、进度、DevTools 和目标等待。目标等待使用官方 `conversation.chat.turnTail`，无需修改 Chat 安装包。
 
 桌面检查按组串行运行。某组因旧版本断言退出时，其他独立组继续检查，任何一组失败都会使总命令失败。查看末尾 JSON 中的 `groups` 区分版本拒绝和行为失败。组内未执行到的测试没有验收结论。缺少宿主配置或工作树输入改变时停止，先核实环境再重跑。
 
@@ -48,7 +48,7 @@ node scripts/check-compat.mjs --desktop
 
 | 自有 bundle | 普通 CI | 本机补充 |
 | --- | --- | --- |
-| 压缩引擎、余量表 | 主包测试含五预设、预算和投影。`node scripts/preset-sync.mjs check` 离线核对生成结果 | 对照桌面预设源，使用 ASAR 的引擎和投影模块重跑测试，安装预检仍按[主包说明](dsh-compaction-256k/README.md)执行 |
+| 压缩引擎、余量表 | 主包测试含四预设、预算和投影。`node scripts/preset-sync.mjs check` 离线核对生成结果 | 对照桌面预设源，使用 ASAR 的引擎和投影模块重跑测试，安装预检仍按[主包说明](dsh-compaction-256k/README.md)执行 |
 | 插件清单 | 保留官方管理工具，本地只提供筛选与摘要 | 用 Native 与 PTC 分别验证只读查询、检查失败和卸载后的行为，安装操作使用内存夹具 |
 | 每日更新守卫 | 任务、调度、PowerShell 包装行为 | Native 和 PTC 工具调用、PowerShell 预检、卸载恢复 |
 | 可靠性 | 独立 pin 套件及目标 SDK 子集 | Electron 用 ASAR SDK 重跑子包全套 |

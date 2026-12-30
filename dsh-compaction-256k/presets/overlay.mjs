@@ -1,13 +1,12 @@
 import { hash } from "node:crypto";
 
 // LF-normalized @deepseek-ai/dsh-web-app/presets/*.patch.yml from the tested Desktop SDK.
-export const upstreamVersion = "0.4.0-rc.1";
+export const upstreamVersion = "0.4.1-alpha.1";
 const digests = {
-  standard: "9319099c4137596bee93ce923f8b87ccb5144d99ebdd8c72748cd8b70c834358",
+  standard: "f5e0924098716d3734353116584e615d0f2669012c90173c6b3edf025a19cc97",
   chat: "e4fd8e336520602f468ad80441a6a80b9e4f936f1f5371e411d85535aa8b67b6",
-  ptc: "ad708c3b4e9734f90539e2b789838a3d2f049b3e079f89fab0341becde2f945a",
-  minimal: "fe16a3f788cda556b6c03029e4310a01e666ba749a26eca657911a1e3a71afc2",
-  cordis: "d55232524b2c635732be53bae96ec1a7d5d8e63df6518e2324d35359ab4398e0",
+  ptc: "948fa9f1932f348c6b640f8fdba4c2d6f2e10f30b042a405ebdbf6ff33906edf",
+  minimal: "7479cef6c98f8fcdae9aec8ed21f93f07edcb1429de6df00a3f026ce98534734",
 };
 export const presetDigests = Object.freeze(digests);
 export const presetIds = Object.freeze(Object.keys(digests));
@@ -55,13 +54,11 @@ function transform(rows, threshold, reverse) {
     const changes = [[`name: '@deepseek-ai/dsh-compaction-basic'`, `name: '@local/dsh-compaction-256k'
             config:
               thresholdTokens: ${threshold}`]];
-    if (id === "cordis") {
+    if (["standard", "ptc"].includes(id)) {
       const inspect = `name: '@deepseek-ai/dsh-tool-cordis'`;
       changes.push([inspect, `${inspect}
       - id: tool-cordis-compact
         name: '@local/dsh-compaction-256k/compact-inspect'`]);
-    }
-    if (["standard", "ptc", "cordis"].includes(id)) {
       const manager = `      - id: tool-plugin-manager`;
       changes.push([manager, `      - id: tool-plugin-list-compact
         name: '@local/dsh-compaction-256k/plugin-manager-tools'

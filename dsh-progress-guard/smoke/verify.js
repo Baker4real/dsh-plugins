@@ -46,10 +46,10 @@ export async function apply(ctx) {
   try {
     handle = await ctx.agents.create({
       sessionId: randomUUID(),
-      meta: { cwd: fileURLToPath(new URL('../', import.meta.url)), agentPreset: 'cordis' },
+      meta: { cwd: fileURLToPath(new URL('../', import.meta.url)), agentPreset: 'ptc' },
       agentOptions: { provider: route, model: 'fixture', maxTokens: 4096 },
       setup: async agentCtx => {
-        await ctx.agentPresets.mount(agentCtx, 'cordis');
+        await ctx.agentPresets.mount(agentCtx, 'ptc');
         agentCtx.tools.register(defineTool({
           name: 'progress_guard_smoke_read',
           description: 'Read a synthetic verification value; no file or network access.',

@@ -6,7 +6,7 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 ---
 # DSH Compaction 256K
 
-本地插件适配 DeepSeek Harness Desktop 0.4.0-rc.1。五个官方 Agent 预设共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
+本地插件适配 DeepSeek Harness Desktop 0.4.1-alpha.1。四个官方 Agent 预设（`ptc`/`standard`/`chat`/`minimal`）共用可配置的压缩上限，默认 262,144 tokens。项目还提供 `Preset.listEntries` 与 `Source.searchFile` 只读 Provider、`cordis_inspect_compact`，以及支持 `name` 过滤和 `summary` 的只读工具 `plugin_list_compact`。安装、启停和卸载继续用官方 `plugin_manager`。
 
 `Source.searchFile` 通过 Host 文件 API 检索当前 DSH 源码根内的单个文件，因此可读取 `app.asar` 内路径；路径逃逸、超过 2 MiB 的文件和超过 100 条返回行均被拒绝或限界。
 
@@ -18,7 +18,7 @@ intent: 维护本机可配置绝对阈值的官方自动压缩扩展、预设与
 
 在 **插件 → 已安装插件 → 可配置阈值自动压缩** 修改全局值。「恢复默认」恢复 256K，保留单独设置。1K = 1,024 tokens。两个入口均由 `context-meter/` 提供，两个包都要启用。升级后按管理器的 `application` 和 `nextStep` 处理重载，再用新会话核对引擎和余量。
 
-引擎在下一次压力检查时读取已保存的值，五个预设采用相同的优先级，不改变模型的上下文窗口。余量旁显示设定值，百分比按较低的有效预算估算。模型受限时悬停可查看预计触发点。尚无用量时只显示阈值。降低阈值不会立即执行手动压缩。
+引擎在下一次压力检查时读取已保存的值，四个预设采用相同的优先级，不改变模型的上下文窗口。余量旁显示设定值，百分比按较低的有效预算估算。模型受限时悬停可查看预计触发点。尚无用量时只显示阈值。降低阈值不会立即执行手动压缩。
 
 `thresholdTokens` 只增加一个绝对 token 上限，实际普通压力触发点取它与官方触发点的较小值：
 
@@ -53,9 +53,9 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − headroomTokens)))
 
 ## 同步官方预设
 
-宿主整棵替换预设，因此保留可直接安装的完整 YAML，维护差异集中在 `presets/overlay.mjs`。`node scripts/preset-sync.mjs check` 离线校验五个预设的上游指纹和往返生成结果。`node scripts/preset-sync.mjs check --resources <Desktop resources>` 从已安装的 Web 包读取官方版本和五个源文件再作比对。两者均不修改 profile。
+宿主整棵替换预设，因此保留可直接安装的完整 YAML，维护差异集中在 `presets/overlay.mjs`。`node scripts/preset-sync.mjs check` 离线校验四个预设的上游指纹和往返生成结果。`node scripts/preset-sync.mjs check --resources <Desktop resources>` 从已安装的 Web 包读取官方版本和四个源文件再作比对。两者均不修改 profile。
 
-升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，或加 `--write`（/ `--out <file>`）由 Node 直接以 UTF-8 LF 写出，避免 shell 重定向或 `Out-File` 破坏换行。不把标准输出重定向到输入补丁本身。五处回退值保持一致，未知的新增预设或未核对的上游改动会阻止生成。引擎继承官方依赖和会话事务，但绝对上限与退避仍需适配官方内部 `compactPressure` 路径，因此版本固定到已验证的预发布版。升级时复测真实宿主的步骤事件、模型切换和公开服务。
+升级时先审阅上游差异，确认版本、指纹和本地覆盖的变更，再用 `node scripts/preset-sync.mjs generate --resources <Desktop resources>` 将候选输出到标准输出，或加 `--write`（/ `--out <file>`）由 Node 直接以 UTF-8 LF 写出，避免 shell 重定向或 `Out-File` 破坏换行。不把标准输出重定向到输入补丁本身。四处回退值保持一致，未知的新增预设或未核对的上游改动会阻止生成。引擎继承官方依赖和会话事务，但绝对上限与退避仍需适配官方内部 `compactPressure` 路径，因此版本固定到已验证的预发布版。升级时复测真实宿主的步骤事件、模型切换和公开服务。
 
 ## 压缩余量 UI
 
@@ -63,7 +63,7 @@ min(thresholdTokens, floor(min(W × thresholdRatio, W − headroomTokens)))
 
 输入框下方会区分「已达阈值」「正在压缩」「上次压缩失败」「等待重试」和「可重试」。等待期间点开可查看估计还需增加的用量，空闲时可以发送 `/compact`。仅有历史失败记录时不推断正在等待。保存阈值不会主动发起压缩。
 
-余量插件 1.6.0 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
+余量插件 1.6.1 直接复用 DSH `ui-primitives` 的提示、按钮、状态点、弹窗、分段选择、输入、图标、预设胶囊和全局设置表单。分段选择支持方向键，编辑数值会切到「自定义」。本地保留按压缩触发点计算的刻度尺、阈值继承、校验和保存冲突处理。官方模型窗口占用率与压缩触发点的分母不同。升级宿主时核对共享控件的 Client 导出。
 
 Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受的配置，使用 `contextPressure` 的用量和模型上限刷新余量。窗口未知或预算无效时不显示百分比，关闭自动压缩或预设没有本地引擎时不显示控件。官方用量项继续按模型窗口显示占用。历史请求未写入输出预留时按 0 估算，可能晚于引擎触发。
 
@@ -79,7 +79,7 @@ Host 与引擎使用同一份 `context-meter/budget.js`。Client 订阅已接受
 
 通过 `plugin_manager` 安装项目根目录，提供压缩引擎、Inspect 和清单工具；需要余量 UI 时再单独安装 `context-meter/`。已有会话何时换用新配置见 `D:/Codex/.codex/docs/agent-guidance/host-runbook/dsh-compaction.md`「先确定作用域」；验收必须包含新会话。不要直接编辑 profile 的 `package.json` 或 `cordis.patch.yml`。
 
-`standard`、`ptc`、`cordis` 在官方 `plugin_manager` 旁增加 `plugin_list_compact`。通过 Agent 工具安装项目根、`context-meter/` 或 `daily-update-guards/`，或重新启用相应 bundle 或插件行时，`tools/execute` 中间件会核对运行中和磁盘上的宿主版本、测试依赖以及精确版本 pin，再用 bundled Node/pnpm 执行 `check`。检查失败会阻止调用，检查通过后原样返回官方工具的审批和操作结果。`agent-reliability/` 按其[独立检查](agent-reliability/README.md#使用与验证)验收。关闭、卸载和其他包不受预检阻挡。
+`standard` 和 `ptc` 在官方 `plugin_manager` 旁增加 `plugin_list_compact`。通过 Agent 工具安装项目根、`context-meter/` 或 `daily-update-guards/`，或重新启用相应 bundle 或插件行时，`tools/execute` 中间件会核对运行中和磁盘上的宿主版本、测试依赖以及精确版本 pin，再用 bundled Node/pnpm 执行 `check`。检查失败会阻止调用，检查通过后原样返回官方工具的审批和操作结果。`agent-reliability/` 按其[独立检查](agent-reliability/README.md#使用与验证)验收。关闭、卸载和其他包不受预检阻挡。
 
 升级前先运行下面的独立检查，避免先卸载旧包后才发现检查失败。官方 GUI 直接切换、手工操作和 linked 源码改动不经过本项目的 Agent 工具，也先运行此入口；linked 安装下 bundle 自己的 `cordis.patch.yml` 不在宿主的配置监听里，改了不会重新协调，要等一次 `plugin_manager` 操作或重启 DSH 才生效。检查只证明该时点的源码和运行时，线上验收仍按下节进行。
 
@@ -118,14 +118,14 @@ DSH 内使用现有 Host `Source.searchFile`。Codex 未暴露该 Provider 时�
 
 ## 紧凑 Inspect
 
-`cordis` 预设注册只读工具 `cordis_inspect_compact`，支持 `Service.listService` 和 `Slots.listSubTree`。指定服务或 Slot 根只会缩小范围，仍只返回方法名或扁平导航字段。查单个方法契约用 `Inspect.method`，查完整 props 和 occupants 用 `cordis_inspect` 的 `query`。其他 Provider 会明确拒绝。若单行就超过预算，增大 `maxBytes` 后从原 `offset` 重试。
+`ptc` 和 `standard` 预设注册只读工具 `cordis_inspect_compact`，支持 `Service.listService` 和 `Slots.listSubTree`。指定服务或 Slot 根只会缩小范围，仍只返回方法名或扁平导航字段。查单个方法契约用 `Inspect.method`，查完整 props 和 occupants 用 `cordis_inspect` 的 `query`。其他 Provider 会明确拒绝。若单行就超过预算，增大 `maxBytes` 后从原 `offset` 重试。
 
 两套查询入口共用 [DevTools 的分页与投影实现](../dsh-progress-guard/devtools/inspect-core.js)，各包独立分发。改动源文件后从仓库根运行 `node scripts/sync-inspect.mjs --write` 更新本包副本，`node scripts/check-source.mjs` 会检查两者一致性。
 
 ## 验证
 
 - 完整门禁：使用 DSH bundled Node 24+ 运行 `pnpm run check`，覆盖主 bundle、`context-meter/`、`daily-update-guards/`、`smoke/` 的语法和全部测试。仓库 CI 的 `compaction-tests` job 在 windows-latest 用普通 Node 24 跑 `tests/`；`local-bundle-check` 的 5 个测试需要 DSH 自带的 Node 和 pnpm，在普通 Node 下标为跳过。`daily-update-guards/tests/` 的原生预检要调用本机的 `D:/Codex/.codex/scripts/Invoke-CheckedPowerShell.ps1`，不进 CI。这两部分只有本地完整门禁会跑。
-- Host `Preset.listEntries` 按 `name: @local/dsh-compaction-256k` 查五个预设的引擎和回退值。Host `Config.listConfigs` 按 `name: @local/dsh-compaction-256k/settings` 查配置入口，由此取得 `packageDir` 供根包 `Deployment.preflight` 的 `installedDirectory` 使用。根包只在预设内挂载，直接查根包 Config 可能为空。页面注册看 `conversation.composer.dock` 和 `plugins.bundle.config`，再单独验证控件可见性。
+- Host `Preset.listEntries` 按 `name: @local/dsh-compaction-256k` 查四个预设的引擎和回退值。Host `Config.listConfigs` 按 `name: @local/dsh-compaction-256k/settings` 查配置入口，由此取得 `packageDir` 供根包 `Deployment.preflight` 的 `installedDirectory` 使用。根包只在预设内挂载，直接查根包 Config 可能为空。页面注册看 `conversation.composer.dock` 和 `plugins.bundle.config`，再单独验证控件可见性。
 - 查询 Client API：先用 `Inspect.method` 预查，`Service.listService` 的精确参数是 `service`。当前版本的 `configForms` 可能不在目录中，直接按 `SourceNav` 查 `@deepseek-ai/dsh-client-ui-settings` 的 `src/client/config-form-types.ts`，配置槽归属由 `SourceNav.slot` 定位。不要把包级槽的 `form` 当成必传参数。
 - 遇到余量一直显示 0% 或前端已更新、状态却缺失时，先查 `Deployment.preflight` 的 `summary: true`，再查目标会话和页面。`restart-required` 需要完整重启后重新观察目标会话。`node --test tests/context-meter.test.js tests/threshold-acceptance.test.js` 覆盖旧检查点回放、混载和状态检查。
 - `node scripts/dsh-desktop.mjs projections --session $env:DSH_SESSION_ID` 精确读取当前会话缓存。`matched=0` 表示未命中，勿改用最新会话代替。`compactionVersion` 只说明该缓存最近写入的投影版本。第 5 版不缓存阈值，确认设定看页面 `data-compaction-configured` 和作用域。压缩结果按[历史事务](#排查长会话反复压缩)复查。批量排查可省略 `--session`，按需加 `--since <ISO 时间>` 和 `--limit 1..50`。

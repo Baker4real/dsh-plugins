@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-test("the smoke bundle creates a fresh Cordis session through the current registry without sending input", async () => {
+test("the smoke bundle creates a fresh PTC session through the current registry without sending input", async () => {
   const { apply } = await import("../smoke/index.js");
   const stop = new Error("verified create request");
   const agents = { async create(options) {
-    assert.equal(options.meta.agentPreset, "cordis");
+    assert.equal(options.meta.agentPreset, "ptc");
     assert.match(options.sessionId, /^[a-f\d-]{36}$/);
     assert.equal(options.seed, undefined);
     throw stop;

@@ -11,8 +11,8 @@ export async function apply(ctx) {
   const cwd = fileURLToPath(new URL('../../', import.meta.url));
   const handle = await ctx.agents.create({
     sessionId: randomUUID(),
-    meta: { cwd, agentPreset: 'cordis' },
-    setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'cordis'); },
+    meta: { cwd, agentPreset: 'ptc' },
+    setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'ptc'); },
   });
   const agent = handle.agent;
   const signal = AbortSignal.timeout(30000);

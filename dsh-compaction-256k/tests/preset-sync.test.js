@@ -14,9 +14,9 @@ const [, standard] = loadOverlayPatches("dsh", patch);
 const compaction = standard.config.plugins.find((row) => row.id === "compaction");
 const threshold = compaction.config.find((row) => row.id === "compaction-basic").config.thresholdTokens;
 
-test("recover the five pinned official presets offline and regenerate the shipped YAML exactly", () => {
+test("recover the four pinned official presets offline and regenerate the shipped YAML exactly", () => {
   const sources = recoverUpstream(overlay, threshold);
-  assert.deepEqual(Object.keys(sources), ["standard", "chat", "ptc", "minimal", "cordis"]);
+  assert.deepEqual(Object.keys(sources), ["standard", "chat", "ptc", "minimal"]);
   for (const [id, source] of Object.entries(sources)) {
     assert.ok(source.includes(`- insert:\n    - id: preset-${id}\n`));
     assert.ok(!source.includes("@local/"));
@@ -28,10 +28,9 @@ test("reject upstream drift even in untouched tools, settings and chat", () => {
   const sources = recoverUpstream(overlay, threshold);
   for (const [id, original, change] of [
     ["minimal", "readImage: true", "readImage: false"],
-    ["standard", "interrupt: false", "interrupt: true"],
+    ["standard", "!!js process.platform", "!!js unknown() || process.platform"],
     ["chat", "order: 2", "order: 9"],
-    ["ptc", "order: 3", "order: 3\n        unexpected: true"],
-    ["cordis", "!!js process.platform", "!!js unknown() || process.platform"],
+    ["ptc", "order: 1", "order: 1\n        unexpected: true"],
   ]) {
     const changed = { ...sources, [id]: sources[id].replace(original, change) };
     assert.throws(() => generateOverlay(changed, threshold), new RegExp(`upstream drift: ${id}`));
@@ -97,13 +96,16 @@ test("CLI checks offline and emits only the full overlay from an unpacked offici
     local.config.plugins = local.config.plugins.filter(plugin => !plugin.name.startsWith("@local/"));
     assert.deepEqual(local, row);
   }
-  const cordis = rows.find((row) => row.id === "preset-cordis").config.plugins;
-  assert.deepEqual(cordis.find((row) => row.id === "tool-plugin-manager").disabled, { __jsExpr: "!ctx.get('profileContext')" });
+  for (const presetId of ["preset-standard", "preset-ptc"]) {
+    const plugins = rows.find((row) => row.id === presetId).config.plugins;
+    assert.deepEqual(plugins.find((row) => row.id === "tool-plugin-manager").disabled, { __jsExpr: "!ctx.get('profileContext')" });
+    assert.ok(plugins.some((row) => row.id === "tool-cordis-compact"));
+  }
 
-  writeFileSync(join(dir.path, "presets", "cordis.patch.yml"), sources.cordis.replace("order: 5", "order: 6"));
+  writeFileSync(join(dir.path, "presets", "ptc.patch.yml"), sources.ptc.replace("order: 1", "order: 6"));
   const rejected = cli("generate", ...args);
   assert.equal(rejected.status, 1);
-  assert.match(rejected.stderr, /upstream drift: cordis/);
+  assert.match(rejected.stderr, /upstream drift: ptc/);
   assert.equal(rejected.stdout, "");
 });
 
@@ -126,7 +128,7 @@ test("CLI generate --out writes UTF-8 LF directly and refuses to overwrite on up
   assert.ok(!raw.includes("\r\n"), "must write LF line endings");
   assert.equal(raw, overlay);
 
-  writeFileSync(join(dir.path, "presets", "cordis.patch.yml"), sources.cordis.replace("order: 5", "order: 6"));
+  writeFileSync(join(dir.path, "presets", "ptc.patch.yml"), sources.ptc.replace("order: 1", "order: 6"));
   const sentinel = "# unchanged\n";
   writeFileSync(outFile, sentinel);
   const rejected = cli("generate", "--web-app", dir.path, "--out", outFile);

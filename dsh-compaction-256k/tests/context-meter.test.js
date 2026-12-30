@@ -566,7 +566,7 @@ test("each delivered preset prices the same route in the engine and a fresh proj
   const fiber = await ctx.plugin(await import(form.name), form.config ?? {});
   const get = name => ctx.get(name);
   await ctx.sessionProjections.register(createCompactionSettingsProjection({ agentPresets: { definitions }, get }));
-  for (const preset of ["standard", "chat", "ptc", "minimal", "cordis"]) {
+  for (const preset of ["standard", "chat", "ptc", "minimal"]) {
     const group = definitions.get(preset).config.plugins.find(p => p.id === "compaction");
     const config = group.config.find(row => row.id === "compaction-basic").config;
     const engine = new Engine({ reflect: { provide() {} }, on() {}, get, sessionProjections: ctx.sessionProjections }, config);

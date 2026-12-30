@@ -15,7 +15,7 @@ function flattenRows(rows, found = []) {
 
 // Compare the running engine and projection against the profile or preset fallback.
 function declaredThresholdTokens(ctx, sessionId) {
-  const plugins = ctx.agentPresets.definitions.get("cordis")?.config.plugins;
+  const plugins = ctx.agentPresets.definitions.get("ptc")?.config.plugins;
   return ctx.get("compactionThreshold")?.tokens(sessionId)
     ?? flattenRows(plugins).find((row) => row.name === ENGINE_PACKAGE)?.config?.thresholdTokens ?? null;
 }
@@ -59,9 +59,9 @@ export async function apply(ctx) {
   let result;
   const handle = await ctx.agents.create({
     sessionId,
-    meta: { cwd: "D:/agents/projects/misc", agentPreset: "cordis" },
+    meta: { cwd: "D:/agents/projects/misc", agentPreset: "ptc" },
     setup: async (agentCtx) => {
-      await ctx.agentPresets.mount(agentCtx, "cordis");
+      await ctx.agentPresets.mount(agentCtx, "ptc");
     },
   });
   try {
@@ -81,7 +81,7 @@ export async function apply(ctx) {
     const currentMeter = typeof compactionSettings?.sessionKey === "string";
     result = {
       status: engineClass === "ConfigurableThresholdCompactionEngine"
-        && preset === "cordis"
+        && preset === "ptc"
         && Number.isInteger(declaredThreshold)
         && currentEngine && currentMeter
         && engine?.thresholdFor(sessionId) === declaredThreshold
