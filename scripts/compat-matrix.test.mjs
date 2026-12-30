@@ -8,6 +8,7 @@ import { checkStableInputs } from './compat-inputs.mjs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { bundles, checkBundle, checkCleanLfDiff, checkPins, dshPins, hostDevPins, readManifest, root, target } from './compat-matrix.mjs';
+import { patchManifest, verifiedDsh } from '../patches/genui-submit/replay.mjs';
 import { preCommitPlan } from './pre-commit.mjs';
 
 const sdk = createRequire(join(root, 'dsh-compaction-256k/package.json'));
@@ -103,6 +104,7 @@ test('the hook routes deleted files and both sides of a move without probing the
   assert.ok(commands(['scripts/pre-commit.mjs']).includes('--test scripts/workbench-release.test.mjs'));
   assert.ok(commands(['scripts/workbench-fixture.mjs']).includes('--test scripts/workbench-release.test.mjs'));
   assert.ok(commands(['scripts/dsh-upgrade-probe.mjs']).includes('scripts/check-compat.mjs'));
+  assert.ok(commands(['scripts/Invoke-DshSkillPointerCheck.ps1']).includes('scripts/check-compat.mjs'));
   assert.ok(commands(['.github/workflows/check.yml']).includes('scripts/check-compat.mjs'));
   assert.deepEqual(commands([]), []);
 });
@@ -184,4 +186,36 @@ test('tracked patches stay LF-only and reject whole-file line-ending rewrites', 
     '',
   ].join('\n');
   checkCleanLfDiff(newFileDiff, 'new-file.diff');
+});
+
+test('CI workflow protects main runs from concurrency cancellation and bounds every job with timeout-minutes', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/check.yml'), 'utf8');
+  const concurrencyBlock = workflow.match(/^concurrency:\r?\n((?:[ \t]+.*\r?\n)+)/m)?.[1] ?? '';
+  assert.match(concurrencyBlock, /github\.run_id/, 'concurrency.group must isolate non-PR runs with github.run_id');
+  const jobsSection = workflow.split(/^jobs:\r?\n/m)[1] ?? '';
+  const jobHeaders = [...jobsSection.matchAll(/^  ([a-z0-9_-]+):\r?\n/gm)];
+  assert.ok(jobHeaders.length >= 5, 'Expected at least 5 CI jobs');
+  for (let i = 0; i < jobHeaders.length; i++) {
+    const start = jobHeaders[i].index;
+    const end = i + 1 < jobHeaders.length ? jobHeaders[i + 1].index : jobsSection.length;
+    const body = jobsSection.slice(start, end);
+    assert.match(body, /^    timeout-minutes:\s*\d+/m, `CI job '${jobHeaders[i][1]}' is missing timeout-minutes`);
+  }
+});
+
+test('genui-submit replay manifest matches compat matrix target and passes dsh-app-boot', () => {
+  assert.equal(verifiedDsh, target, `patches/genui-submit/replay.mjs verifiedDsh (${verifiedDsh}) drifted from compat-matrix target (${target})`);
+  const upstreamSample = {
+    name: '@changfenhuang/dsh-genui',
+    version: '0.22.0',
+    engines: { dsh: '>=0.4.0-rc.1 <0.4.1-0' },
+    peerDependencies: { '@deepseek-ai/dsh-agent': '>=0.4.0-rc.1 <0.4.1-0', '@deepseek-ai/dsh-session-store': '>=0.4.0-rc.1 <0.4.1-0' },
+  };
+  const patched = patchManifest(upstreamSample);
+  const { engines, ...withoutEngines } = patched;
+  assert.equal(boot.evaluatePluginCompatibility(patched, {}, target), undefined);
+  assert.equal(boot.evaluatePluginCompatibility(withoutEngines, {}, target), undefined);
+  // Negative control: stale verifiedDsh must be rejected by dsh-app-boot against target.
+  const stale = patchManifest(upstreamSample, '0.4.0-rc.1');
+  assert.notEqual(boot.evaluatePluginCompatibility(stale, {}, target), undefined);
 });

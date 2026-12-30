@@ -61,10 +61,24 @@ export async function probeDshUpgrade({
     lines: Object.fromEntries(HMR_METHODS.map(name => [name, findMethodLine(hmrLines, name)])),
   };
 
-  const guideDir = join(dshNm, '@deepseek-ai', 'dsh', 'docs', 'upgrade-guide', `v${matrixTarget}`);
-  const guideItems = existsSync(guideDir)
-    ? readdirSync(guideDir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
+  const upgradeRoot = join(dshNm, '@deepseek-ai', 'dsh', 'docs', 'upgrade-guide');
+  const listGuideItems = dir => existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
     : [];
+  const availableVersions = existsSync(upgradeRoot)
+    ? readdirSync(upgradeRoot, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && entry.name.startsWith('v'))
+      .map(entry => entry.name.slice(1))
+      .sort()
+    : [];
+  const fromItems = listGuideItems(join(upgradeRoot, `v${matrixTarget}`));
+  const installedItems = manifest.dshVersion && manifest.dshVersion !== matrixTarget
+    ? listGuideItems(join(upgradeRoot, `v${manifest.dshVersion}`))
+    : [];
+  const byVersion = {};
+  if (fromItems.length) byVersion[matrixTarget] = fromItems;
+  if (installedItems.length) byVersion[manifest.dshVersion] = installedItems;
+  const guideItems = [...new Set([...fromItems, ...installedItems])].sort();
 
   const pnpmCandidate = join(dshHome, 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.cjs');
   const bundledPnpm = existsSync(pnpmCandidate) && statSync(pnpmCandidate).isFile() ? pnpmCandidate : null;
@@ -74,7 +88,13 @@ export async function probeDshUpgrade({
     installed: { dshVersion: manifest.dshVersion, packages },
     presets: { upstreamVersion: expectedPresetVersion, checked: expectedIds.length, changed, missing, extra },
     hmr,
-    upgradeGuide: { fromVersion: matrixTarget, items: guideItems },
+    upgradeGuide: {
+      fromVersion: matrixTarget,
+      installedVersion: manifest.dshVersion,
+      items: guideItems,
+      byVersion,
+      availableVersions,
+    },
     bundledPnpm,
   };
 }
